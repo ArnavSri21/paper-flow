@@ -6978,6 +6978,579 @@
     background: rgba(200, 75, 47, 0.14);
   }
 
+  /* ── v1.0.7 UI POLISH, MOBILE READABILITY & IG×REDDIT FEATURES ── */
+  .card-body {
+    line-height: 1.62;
+  }
+  .pf-mention-link {
+    color: var(--accent);
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    border-radius: 4px;
+    padding: 0 2px;
+    transition: background-color 0.15s ease;
+  }
+  .pf-mention-link:hover {
+    background: rgba(200, 75, 47, 0.12);
+    text-decoration: underline;
+  }
+
+  /* Live @mention autocomplete popover */
+  .pf-mention-popover {
+    position: absolute;
+    z-index: 600;
+    background: var(--card-bg);
+    border: 1.5px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.16);
+    padding: 4px;
+    min-width: 190px;
+    max-width: 270px;
+    max-height: 190px;
+    overflow-y: auto;
+    display: none;
+  }
+  .pf-mention-popover.open {
+    display: block;
+  }
+  .pf-mention-item {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    transform: none !important;
+  }
+  .pf-mention-item:hover,
+  .pf-mention-item.active {
+    background: var(--surface-hover);
+    color: var(--accent);
+  }
+
+  /* Instagram-style multi-photo carousel */
+  .ig-carousel {
+    position: relative;
+    margin-top: 0.72rem;
+    margin-bottom: 0.5rem;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+    background: var(--surface-subtle);
+  }
+  .ig-carousel-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ig-carousel-track::-webkit-scrollbar { display: none; }
+  .ig-carousel-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    scroll-snap-align: start;
+    max-height: 460px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-subtle);
+  }
+  .ig-carousel-slide img {
+    width: 100%;
+    max-height: 460px;
+    object-fit: cover;
+    display: block;
+    cursor: zoom-in;
+  }
+  .ig-carousel-counter {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(16, 13, 10, 0.72);
+    color: #fffdf7;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .ig-carousel-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%) !important;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(16, 13, 10, 0.6);
+    color: #fff;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
+    transition: background-color 0.15s ease;
+  }
+  .ig-carousel-arrow:hover {
+    background: rgba(16, 13, 10, 0.85);
+    transform: translateY(-50%) !important;
+  }
+  .ig-carousel-arrow.prev { left: 10px; }
+  .ig-carousel-arrow.next { right: 10px; }
+  .ig-carousel-dots {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(16, 13, 10, 0.48);
+    pointer-events: none;
+  }
+  .ig-carousel-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    transition: background-color 0.15s ease, transform 0.15s ease;
+  }
+  .ig-carousel-dot.active {
+    background: #ffffff;
+    transform: scale(1.25);
+  }
+
+  /* Rich OpenGraph Link Preview Card */
+  .pf-link-preview {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin-top: 0.65rem;
+    margin-bottom: 0.5rem;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--card-border);
+    background: var(--surface-subtle);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .pf-link-preview:hover {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+  }
+  .pf-link-preview-img {
+    width: 112px;
+    min-height: 86px;
+    object-fit: cover;
+    flex-shrink: 0;
+    display: block;
+    background: var(--card-bg);
+  }
+  .pf-link-preview-body {
+    padding: 0.65rem 0.85rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.18rem;
+  }
+  .pf-link-preview-site {
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-link-preview-title {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .pf-link-preview-desc {
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  @media (max-width: 520px) {
+    .pf-link-preview { flex-direction: column; }
+    .pf-link-preview-img { width: 100%; max-height: 165px; }
+  }
+
+  /* Interactive Polls */
+  .pf-poll-card {
+    margin-top: 0.7rem;
+    margin-bottom: 0.5rem;
+    padding: 0.82rem;
+    border-radius: 14px;
+    border: 1px solid var(--card-border);
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .pf-poll-question {
+    font-family: var(--serif);
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 0.15rem;
+  }
+  .pf-poll-option {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    border: 1.5px solid var(--card-border);
+    background: var(--card-bg);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 0.58rem 0.78rem;
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 40px;
+    font-family: var(--sans);
+    font-size: 0.83rem;
+    font-weight: 600;
+    transition: border-color 0.15s ease;
+    transform: none !important;
+  }
+  .pf-poll-option:hover {
+    border-color: var(--accent);
+    transform: none !important;
+  }
+  .pf-poll-option.voted {
+    border-color: var(--accent);
+  }
+  .pf-poll-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: rgba(200, 75, 47, 0.14);
+    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .pf-poll-option.voted .pf-poll-bar {
+    background: rgba(200, 75, 47, 0.24);
+  }
+  .pf-poll-opt-label,
+  .pf-poll-opt-pct {
+    position: relative;
+    z-index: 1;
+  }
+  .pf-poll-opt-pct {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .pf-poll-option.voted .pf-poll-opt-pct {
+    color: var(--accent);
+  }
+  .pf-poll-meta {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    color: var(--ink-muted);
+    padding-top: 0.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Compose gallery strip & poll builder */
+  .compose-gallery-strip {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+  }
+  .compose-gallery-thumb {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid var(--card-border);
+    background: var(--surface-subtle);
+  }
+  .compose-gallery-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .compose-gallery-thumb button {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(16, 13, 10, 0.78);
+    color: #fff;
+    font-size: 0.65rem;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .poll-builder-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+  .poll-builder-row input {
+    flex: 1;
+  }
+
+  /* Collapsible nested comment threads */
+  .btn-thread-collapse {
+    background: transparent;
+    border: 1px solid var(--card-border);
+    color: var(--ink-muted);
+    border-radius: 6px;
+    padding: 0 5px;
+    height: 19px;
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    transform: none !important;
+  }
+  .btn-thread-collapse:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: none !important;
+  }
+  .comment-thread-node.is-collapsed > .comment-children {
+    display: none;
+  }
+
+  /* Unified Activity Inbox */
+  .activity-tabs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+  }
+  .activity-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 0.88rem 1rem;
+    margin-bottom: 0.65rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .activity-card:hover {
+    border-color: var(--accent);
+  }
+  .activity-card.unread {
+    border-color: rgba(200, 75, 47, 0.55);
+    background: color-mix(in srgb, var(--card-bg) 92%, var(--accent) 8%);
+  }
+  .activity-icon-wrap {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--surface-subtle);
+    border: 1px solid var(--card-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+  }
+  .activity-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .activity-head {
+    font-size: 0.84rem;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+  .activity-snippet {
+    margin-top: 0.25rem;
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .activity-time {
+    margin-top: 0.28rem;
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    color: var(--ink-muted);
+  }
+  .activity-unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Enhanced Channel Directory search, sort & category chips */
+  .channels-dir-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+  .channels-dir-search-wrap input {
+    padding-right: 2.3rem !important;
+  }
+  .channels-dir-clear-btn {
+    position: absolute;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface-hover);
+    color: var(--ink-muted);
+    font-size: 0.7rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform: none !important;
+  }
+  .channels-cat-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.2rem 0 0.55rem;
+    margin-bottom: 0.35rem;
+  }
+  .channels-cat-row::-webkit-scrollbar { display: none; }
+  .channels-cat-chip {
+    flex-shrink: 0;
+    border: 1px solid var(--card-border);
+    background: var(--card-bg);
+    color: var(--ink-muted);
+    border-radius: 999px;
+    padding: 0.34rem 0.78rem;
+    font-family: var(--sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transform: none !important;
+  }
+  .channels-cat-chip.active {
+    background: var(--ink);
+    color: var(--card-bg);
+    border-color: var(--ink);
+  }
+  .channels-cat-chip:hover:not(.active) {
+    border-color: var(--accent);
+    color: var(--ink);
+    transform: none !important;
+  }
+  .channel-trending-tag {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-left: 0.35rem;
+  }
+
+  /* Tighter, cleaner mobile chrome & card readability */
+  @media (max-width: 640px) {
+    header {
+      padding: 0.52rem 0.75rem !important;
+    }
+    .masthead-title {
+      font-size: 0.94rem !important;
+    }
+    .masthead-sub {
+      font-size: 0.58rem !important;
+    }
+    .banner {
+      height: 26px !important;
+      font-size: 0.6rem !important;
+    }
+    .card {
+      border-radius: 18px;
+      padding: 0.92rem 0.88rem;
+    }
+    .card-author-name {
+      flex-wrap: wrap !important;
+      font-size: 0.74rem !important;
+    }
+    .card-title {
+      font-size: 1.06rem !important;
+      line-height: 1.32 !important;
+    }
+    .card-body {
+      font-size: 0.9rem !important;
+      line-height: 1.62 !important;
+    }
+    .app-bottom-nav {
+      height: 60px;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    .btn-small {
+      min-height: 36px;
+    }
+    .ig-carousel-arrow {
+      width: 30px;
+      height: 30px;
+    }
+    .btn-vote-dir {
+      min-width: 30px;
+      min-height: 34px;
+    }
+  }
+
   /* ═══════════════════════════════════════════════════════════════
      PAPER FLOW — MOTION & POLISH LAYER (additive, theme-aware)
      Orbs · scroll progress · title shimmer · card spotlight ·
@@ -7219,9 +7792,9 @@
         <span class="side-option-badge" id="sideCountStarred">0</span>
       </button>
 
-      <!-- REPLY COLUMN OPTION (OPENS REPLIES TO USER'S FLOWS) -->
+      <!-- ACTIVITY INBOX (REPLIES, @MENTIONS, FOLLOWS & UPVOTES) -->
       <button type="button" class="btn-side-option" id="sideBtnReplies" onclick="switchViewMode('replies')">
-        <span>💬 Replies</span>
+        <span>🔔 Activity</span>
         <span class="side-option-badge" id="sideCountReplies">0</span>
       </button>
 
@@ -7273,7 +7846,7 @@
           <section class="paperflow-apk-section" id="paperflowApkSection" style="margin: 0;">
             <div class="paperflow-apk-header">
               <span>📱 Paper Flow Android</span>
-              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.6 · LIVE SYNC</span>
+              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.7 · LIVE SYNC</span>
             </div>
             <div class="paperflow-apk-body">
               <div class="paperflow-apk-top">
@@ -7283,10 +7856,10 @@
                     <span>Paper Flow APK</span>
                     <span class="apk-updated-tag">Updated</span>
                   </div>
-                  <div class="paperflow-apk-sub">Matches the website 1:1 with Public Followable Channels (c/), Instagram × Reddit UI, Personalized News, Native Image Share &amp; Offline Starred Flows.</div>
+                  <div class="paperflow-apk-sub">Matches the website 1:1 with refined mobile UI, Activity inbox, collapsible nested threads &amp; @mentions, polls, multi-photo carousels, link previews, and trending channels.</div>
                 </div>
               </div>
-              <a href="/Paper-Flow.apk?v=1.0.6" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.6) ↓</a>
+              <a href="/Paper-Flow.apk?v=1.0.7" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.7) ↓</a>
             </div>
           </section>
 
@@ -7310,12 +7883,12 @@
     <section class="paperflow-update-section" id="paperflowUpdateSection" style="display: none;">
       <div class="paperflow-update-header">
         <span>⚡ App Update Available</span>
-        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.6</span>
+        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.7</span>
       </div>
       <div class="paperflow-update-body">
         <div class="paperflow-update-title" id="updateTitle">A new version of Paper Flow is ready!</div>
-        <div class="paperflow-update-notes" id="updateNotes">Updated with Public Followable Channels (c/), Instagram × Reddit UI, Balanced &amp; Personalized News, Offline Starred Flows, and Native Image Share.</div>
-        <a href="/Paper-Flow.apk?v=1.0.6" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.6) ↓</a>
+        <div class="paperflow-update-notes" id="updateNotes">Updated with refined mobile UI &amp; navigation, login required to post/create channels, Activity inbox, collapsible nested threads &amp; @mentions, polls, carousels, link previews, and trending channels.</div>
+        <a href="/Paper-Flow.apk?v=1.0.7" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.7) ↓</a>
       </div>
     </section>
 
@@ -7541,39 +8114,70 @@
       <!-- ATTACHMENT TOGGLES -->
       <div class="attachments-toolbar">
         <button type="button" class="btn-attach-toggle" id="toggleImgBtn" onclick="toggleAttachmentPanel('image')">
-          📷 Attach Image
+          📷 Photos (up to 4)
         </button>
         <button type="button" class="btn-attach-toggle" id="toggleLinkBtn" onclick="toggleAttachmentPanel('link')">
-          🔗 Attach Link
+          🔗 Link Preview
+        </button>
+        <button type="button" class="btn-attach-toggle" id="togglePollBtn" onclick="toggleAttachmentPanel('poll')">
+          📊 Poll
         </button>
       </div>
 
-      <!-- IMAGE ATTACHMENT PANEL -->
+      <!-- MULTI-PHOTO GALLERY ATTACHMENT PANEL -->
       <div class="attachment-panel" id="imageAttachmentPanel">
         <div class="attachment-panel-header">
-          <span>Image Attachment</span>
+          <span>Photos (up to 4 — creates swipeable carousel)</span>
           <button type="button" class="btn-comment-del" onclick="clearImageAttachment()">Clear ✕</button>
         </div>
         <div class="image-upload-row">
-          <label class="btn-file-upload" for="postImageFile">Upload Image File</label>
-          <input type="file" id="postImageFile" accept="image/*" style="display:none" onchange="handlePostImageFile(event)" />
+          <label class="btn-file-upload" for="postImageFile">Upload Photos</label>
+          <input type="file" id="postImageFile" accept="image/*" multiple style="display:none" onchange="handlePostImageFile(event)" />
           <span style="font-family: var(--mono); font-size: 0.65rem; color: var(--ink-muted);">OR</span>
-          <input type="url" id="postImageUrl" placeholder="Paste image URL (https://…)" style="flex:1; min-width: 180px;" oninput="handlePostImageUrlInput()" />
+          <input type="url" id="postImageUrl" placeholder="Paste image URL &amp; press Enter…" style="flex:1; min-width: 170px;" oninput="handlePostImageUrlInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftImageUrl();}" />
+          <button type="button" class="btn-small" onclick="addDraftImageUrl()">+ Add</button>
         </div>
         <div class="compose-img-preview-wrap" id="composeImgPreviewWrap">
           <img id="composeImgPreview" class="compose-img-preview" alt="Attachment preview" />
           <button type="button" class="btn-remove-preview" onclick="clearImageAttachment()">✕</button>
         </div>
+        <div class="compose-gallery-strip" id="composeGalleryStrip"></div>
       </div>
 
-      <!-- LINK ATTACHMENT PANEL -->
+      <!-- LINK ATTACHMENT PANEL WITH LIVE PREVIEW -->
       <div class="attachment-panel" id="linkAttachmentPanel">
         <div class="attachment-panel-header">
-          <span>Link Attachment</span>
+          <span>Link Attachment &amp; Rich Preview</span>
           <button type="button" class="btn-comment-del" onclick="clearLinkAttachment()">Clear ✕</button>
         </div>
-        <input type="url" id="postLinkUrl" placeholder="https://example.com/article" maxlength="500" />
+        <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+          <input type="url" id="postLinkUrl" placeholder="https://example.com/article" maxlength="500" style="flex:1; min-width:180px;" onchange="fetchDraftLinkPreview()" />
+          <button type="button" class="btn-small" id="btnFetchLinkPreview" onclick="fetchDraftLinkPreview()">Fetch Preview</button>
+        </div>
         <input type="text" id="postLinkTitle" placeholder="Link label or headline (optional)" maxlength="100" />
+        <div id="composeLinkPreviewBox"></div>
+      </div>
+
+      <!-- POLL ATTACHMENT PANEL -->
+      <div class="attachment-panel" id="pollAttachmentPanel">
+        <div class="attachment-panel-header">
+          <span>Create Interactive Poll</span>
+          <button type="button" class="btn-comment-del" onclick="clearPollAttachment()">Clear ✕</button>
+        </div>
+        <input type="text" id="postPollQuestion" placeholder="Poll question (optional — uses title if blank)" maxlength="140" />
+        <div id="pollBuilderOptions" style="display:flex; flex-direction:column; gap:0.42rem;">
+          <div class="poll-builder-row"><input type="text" class="poll-opt-input" placeholder="Option 1" maxlength="80" /></div>
+          <div class="poll-builder-row"><input type="text" class="poll-opt-input" placeholder="Option 2" maxlength="80" /></div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-top:0.15rem;">
+          <button type="button" class="btn-small" onclick="addPollOptionInput()">+ Add option</button>
+          <select id="postPollDuration" aria-label="Poll Duration" style="min-width:130px;">
+            <option value="24">24 hours</option>
+            <option value="72" selected>3 days</option>
+            <option value="168">7 days</option>
+            <option value="0">No expiry</option>
+          </select>
+        </div>
       </div>
 
       <div class="compose-actions-row">
@@ -7834,8 +8438,8 @@
     </button>
   </div>
   <button type="button" class="app-nav-item" id="appNavReplies" data-nav="replies" data-color="#a855f7" onclick="switchViewMode('replies')">
-    <span class="app-nav-icon">💬</span>
-    <span class="app-nav-label">Replies</span>
+    <span class="app-nav-icon">🔔</span>
+    <span class="app-nav-label">Activity</span>
     <span class="app-nav-badge" id="appNavCountReplies">0</span>
   </button>
   <button type="button" class="app-nav-item" id="appNavMessages" data-nav="messages" data-color="#10b981" onclick="switchViewMode('messages')">
@@ -8688,6 +9292,17 @@
   var creatorFollowerCountsMap = {};
   var postVotesMap = {};       // postId -> { score, upvotes, downvotes, userVote }
   var postChannelsMap = {};    // postId -> channelSlug
+  var postPollsMap = {};       // postId -> normalized poll payload
+  var postGalleriesMap = {};   // postId -> [imageUrl, ...]
+  var postLinkPreviewsMap = {}; // postId -> { url, title, description, image, siteName, domain }
+  var activityItemsList = [];
+  var activityUnreadCount = 0;
+  var activeActivityTab = 'all'; // 'all' | 'replies' | 'mentions' | 'follows'
+  var channelDirectorySort = 'trending'; // 'trending' | 'popular' | 'new'
+  var channelDirectoryCategory = 'all'; // 'all' | 'gaming' | 'cinema' | 'ai' | 'science' | 'community'
+  var collapsedCommentIdsSet = new Set();
+  var draftGalleryImages = [];
+  var draftLinkPreview = null;
   var activeBoardScope = 'all'; // 'all' | 'following'
   var activeBoardSort = 'hot';  // 'hot' | 'new' | 'top'
   var activeChannelSlug = null;
@@ -8836,6 +9451,15 @@
       if (data.postChannels && typeof data.postChannels === 'object') {
         postChannelsMap = { ...postChannelsMap, ...data.postChannels };
       }
+      if (data.postPolls && typeof data.postPolls === 'object') {
+        postPollsMap = { ...postPollsMap, ...data.postPolls };
+      }
+      if (data.postGalleries && typeof data.postGalleries === 'object') {
+        postGalleriesMap = { ...postGalleriesMap, ...data.postGalleries };
+      }
+      if (data.postLinkPreviews && typeof data.postLinkPreviews === 'object') {
+        postLinkPreviewsMap = { ...postLinkPreviewsMap, ...data.postLinkPreviews };
+      }
       if (Array.isArray(data.channelPosts) && data.channelPosts.length > 0) {
         const existingIds = new Set(allPosts.map(p => p.id));
         let addedAny = false;
@@ -8852,9 +9476,292 @@
       }
       saveLocalChannelsState();
       renderChannelSelectOptions();
+      if (currentUser && currentUser.usernameLower) {
+        window.fetchActivityInbox();
+      } else {
+        activityItemsList = [];
+        activityUnreadCount = 0;
+      }
       renderAll();
     } catch (e) {}
   };
+
+  // ── v1.0.7 SOCIAL HELPERS: @MENTIONS, ACTIVITY INBOX, POLLS, CAROUSELS ────
+  function extractMentionUsernames(text) {
+    const out = new Set();
+    const re = /(?:^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{2,24})/g;
+    let m;
+    const str = String(text || '');
+    while ((m = re.exec(str)) !== null) {
+      out.add(m[1].toLowerCase());
+    }
+    return Array.from(out).slice(0, 8);
+  }
+
+  function formatRichTextWithMentions(rawText) {
+    const escaped = esc(String(rawText || ''));
+    return escaped.replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{2,24})/g, (match, prefix, uname) => {
+      const safeUser = esc(uname);
+      const safeLower = esc(uname.toLowerCase());
+      return `${prefix}<span class="pf-mention-link" role="button" tabindex="0" onclick="event.stopPropagation(); openUserProfileModal('${safeUser}', '${safeLower}', event)">@${safeUser}</span>`;
+    });
+  }
+
+  function emitSocialActivity(payload) {
+    if (!currentUser || !currentUser.usernameLower || !payload || !payload.targetUser) return;
+    const targetLower = String(payload.targetUser).trim().toLowerCase().replace(/^@/, '');
+    if (!targetLower || targetLower === currentUser.usernameLower) return;
+    fetch(`${getApiBaseOrigin()}/api/activity/emit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: payload.type || 'mention',
+        targetUser: targetLower,
+        actor: currentUser.username,
+        actorUsername: currentUser.usernameLower,
+        channelSlug: payload.channelSlug || '',
+        postId: payload.postId || '',
+        text: String(payload.text || '').slice(0, 180)
+      })
+    }).catch(() => {});
+  }
+
+  function emitMentionActivities(text, postId, channelSlug = '') {
+    if (!currentUser || !currentUser.usernameLower) return;
+    const mentions = extractMentionUsernames(text);
+    mentions.forEach(targetLower => {
+      if (targetLower !== currentUser.usernameLower) {
+        emitSocialActivity({
+          type: 'mention',
+          targetUser: targetLower,
+          postId: postId || '',
+          channelSlug: channelSlug || '',
+          text: String(text || '').slice(0, 180)
+        });
+      }
+    });
+  }
+
+  window.fetchActivityInbox = async function () {
+    if (!currentUser || !currentUser.usernameLower) {
+      activityItemsList = [];
+      activityUnreadCount = 0;
+      renderSidePanelCounts();
+      return;
+    }
+    try {
+      const u = encodeURIComponent(currentUser.usernameLower);
+      const res = await fetch(`${getApiBaseOrigin()}/api/activity?user=${u}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.ok) return;
+      activityItemsList = Array.isArray(data.items) ? data.items : [];
+      activityUnreadCount = Number(data.unreadCount) || activityItemsList.filter(a => a && !a.read).length;
+      renderSidePanelCounts();
+      if (activeViewMode === 'replies') renderFeed();
+    } catch (e) {}
+  };
+
+  window.markAllActivityRead = async function () {
+    if (!currentUser || !currentUser.usernameLower) return;
+    activityItemsList.forEach(a => { if (a) a.read = true; });
+    activityUnreadCount = 0;
+    try {
+      if (typeof getRepliesToMyPosts === 'function') {
+        getRepliesToMyPosts().forEach(({ comment }) => {
+          const cid = comment?.docId || comment?.id;
+          if (cid && typeof seenReplyIdsSet !== 'undefined') seenReplyIdsSet.add(cid);
+        });
+        if (typeof saveSeenReplyIdsSet === 'function') saveSeenReplyIdsSet();
+      }
+    } catch (e) {}
+    renderSidePanelCounts();
+    if (activeViewMode === 'replies') renderFeed();
+    showToast('All activity marked as read.');
+    try {
+      await fetch(`${getApiBaseOrigin()}/api/activity/mark-read`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user: currentUser.usernameLower })
+      });
+    } catch (e) {}
+  };
+
+  window.setActivityTab = function (tab) {
+    if (!['all', 'replies', 'mentions', 'follows'].includes(tab)) return;
+    activeActivityTab = tab;
+    if (activeViewMode === 'replies') renderFeed();
+  };
+
+  window.toggleCollapseCommentThread = function (commentId, postId, e) {
+    if (e) e.stopPropagation();
+    if (!commentId) return;
+    if (collapsedCommentIdsSet.has(commentId)) {
+      collapsedCommentIdsSet.delete(commentId);
+    } else {
+      collapsedCommentIdsSet.add(commentId);
+    }
+    const post = findPostAnywhere(postId);
+    if (post) updateCardInteractionsInPlace(post);
+  };
+
+  window.voteOnPostPoll = async function (postId, optionId, e) {
+    if (e) e.stopPropagation();
+    if (!postId || !optionId) return;
+    const poll = postPollsMap[postId];
+    if (!poll) return;
+    if (poll.expiresAt && Date.now() > Number(poll.expiresAt)) {
+      showToast('This poll has closed.');
+      return;
+    }
+    const actorKey = getSocialActorKeyForChannels();
+    try {
+      const res = await fetch(`${getApiBaseOrigin()}/api/posts/${encodeURIComponent(postId)}/poll-vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ optionId, actorKey })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'Could not record vote.');
+        return;
+      }
+      if (data.poll) {
+        postPollsMap[postId] = data.poll;
+      }
+      const post = findPostAnywhere(postId);
+      if (post) updateCardInteractionsInPlace(post);
+      else renderFeed();
+    } catch (err) {
+      showToast('Network error voting on poll.');
+    }
+  };
+
+  window.slideCardCarousel = function (postId, dir, e) {
+    if (e) e.stopPropagation();
+    const track = document.getElementById(`carousel-track-${postId}`);
+    if (!track) return;
+    const w = track.clientWidth || 1;
+    const total = track.children.length || 1;
+    const curr = Math.round(track.scrollLeft / w);
+    const next = Math.max(0, Math.min(total - 1, curr + dir));
+    track.scrollTo({ left: next * w, behavior: 'smooth' });
+  };
+
+  window.updateCarouselIndicators = function (trackEl, postId) {
+    if (!trackEl) return;
+    const w = trackEl.clientWidth || 1;
+    const total = trackEl.children.length || 1;
+    const idx = Math.max(0, Math.min(total - 1, Math.round(trackEl.scrollLeft / w)));
+    const counter = document.getElementById(`carousel-counter-${postId}`);
+    if (counter) counter.textContent = `${idx + 1}/${total}`;
+    const dotsWrap = document.getElementById(`carousel-dots-${postId}`);
+    if (dotsWrap) {
+      Array.from(dotsWrap.children).forEach((dot, dIdx) => {
+        dot.classList.toggle('active', dIdx === idx);
+      });
+    }
+  };
+
+  function getKnownMentionSuggestions(prefixLower) {
+    const map = new Map();
+    const addCandidate = (uname, display) => {
+      const clean = String(uname || '').trim().toLowerCase().replace(/^@/, '');
+      if (!clean || clean.length < 2) return;
+      if (prefixLower && !clean.includes(prefixLower)) return;
+      if (!map.has(clean)) {
+        map.set(clean, display || clean);
+      }
+    };
+    Object.values(usersDirectory || {}).forEach(u => {
+      if (u && u.usernameLower) addCandidate(u.usernameLower, u.username || u.usernameLower);
+    });
+    (allPosts || []).forEach(p => {
+      if (p && p.authorUsername) addCandidate(p.authorUsername, p.alias || p.authorUsername);
+    });
+    addCandidate('marvelist', 'Marvelist');
+    return Array.from(map.entries()).slice(0, 6);
+  }
+
+  let pfActiveMentionInput = null;
+  let pfActiveMentionRange = null;
+
+  function ensureMentionPopover() {
+    let pop = document.getElementById('pfMentionPopover');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'pfMentionPopover';
+      pop.className = 'pf-mention-popover';
+      pop.setAttribute('role', 'listbox');
+      document.body.appendChild(pop);
+    }
+    return pop;
+  }
+
+  function hideMentionPopover() {
+    const pop = document.getElementById('pfMentionPopover');
+    if (pop) pop.classList.remove('open');
+    pfActiveMentionInput = null;
+    pfActiveMentionRange = null;
+  }
+
+  function updateMentionPopoverForInput(inputEl) {
+    if (!inputEl) { hideMentionPopover(); return; }
+    const val = inputEl.value || '';
+    const caret = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : val.length;
+    const before = val.slice(0, caret);
+    const m = before.match(/(?:^|\s)@([a-zA-Z0-9_]{0,20})$/);
+    if (!m) { hideMentionPopover(); return; }
+    const query = (m[1] || '').toLowerCase();
+    const matches = getKnownMentionSuggestions(query);
+    if (matches.length === 0) { hideMentionPopover(); return; }
+    const pop = ensureMentionPopover();
+    const atIndex = before.lastIndexOf('@');
+    pfActiveMentionInput = inputEl;
+    pfActiveMentionRange = { start: atIndex, end: caret };
+    pop.innerHTML = matches.map(([lower, disp], i) => `
+      <button type="button" class="pf-mention-item ${i === 0 ? 'active' : ''}" onmousedown="event.preventDefault(); applyMentionSuggestion('${esc(disp)}')">
+        <span>@${esc(disp)}</span>
+      </button>
+    `).join('');
+    const rect = inputEl.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 220, rect.left + window.scrollX))}px`;
+    const belowTop = rect.bottom + window.scrollY + 6;
+    pop.style.top = `${belowTop}px`;
+    pop.classList.add('open');
+  }
+
+  window.applyMentionSuggestion = function (username) {
+    if (!pfActiveMentionInput || !pfActiveMentionRange) { hideMentionPopover(); return; }
+    const el = pfActiveMentionInput;
+    const val = el.value || '';
+    const insert = `@${username} `;
+    const nextVal = val.slice(0, pfActiveMentionRange.start) + insert + val.slice(pfActiveMentionRange.end);
+    el.value = nextVal;
+    const nextCaret = pfActiveMentionRange.start + insert.length;
+    el.focus();
+    try { el.setSelectionRange(nextCaret, nextCaret); } catch (e) {}
+    hideMentionPopover();
+  };
+
+  if (!window.__pfMentionDelegateBound) {
+    window.__pfMentionDelegateBound = true;
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t && (t.id === 'postBody' || (t.classList && t.classList.contains('comment-input')))) {
+        updateMentionPopoverForInput(t);
+      }
+    });
+    document.addEventListener('blur', (e) => {
+      const t = e.target;
+      if (t && (t.id === 'postBody' || (t.classList && t.classList.contains('comment-input')))) {
+        setTimeout(hideMentionPopover, 160);
+      }
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideMentionPopover();
+    });
+  }
 
   window.toggleFollowChannel = async function (slug, e) {
     if (e) e.stopPropagation();
@@ -9039,6 +9946,59 @@
     renderFeed();
   };
 
+  window.setChannelDirSort = function (sortMode) {
+    if (!['trending', 'popular', 'new'].includes(sortMode)) return;
+    channelDirectorySort = sortMode;
+    if (activeViewMode === 'channels') renderFeed();
+  };
+
+  window.setChannelDirCategory = function (cat) {
+    channelDirectoryCategory = cat || 'all';
+    if (activeViewMode === 'channels') renderFeed();
+  };
+
+  window.clearChannelDirSearch = function () {
+    channelDirectorySearch = '';
+    const inp = document.getElementById('channelDirSearchInput');
+    if (inp) { inp.value = ''; inp.focus(); }
+    window.handleChannelDirSearch('');
+  };
+
+  function getChannelCategoryBucket(ch) {
+    const slug = String(ch?.slug || '').toLowerCase();
+    const sectors = Array.isArray(ch?.linkedNewsSectors) ? ch.linkedNewsSectors : [];
+    const blob = `${slug} ${ch?.name || ''} ${ch?.tagline || ''}`.toLowerCase();
+    if (slug.includes('gaming') || sectors.includes('games') || /game|gta|console|pc/.test(blob)) return 'gaming';
+    if (slug.includes('cinema') || sectors.some(s => ['hollywood', 'bollywood', 'marvel'].includes(s)) || /movie|film|cinema|mcu/.test(blob)) return 'cinema';
+    if (slug.includes('ai') || sectors.some(s => ['ai', 'tech'].includes(s)) || /\bai\b|tech|llm|code|builder/.test(blob)) return 'ai';
+    if (slug.includes('science') || sectors.some(s => ['science', 'facts'].includes(s)) || /science|space|physics|fact/.test(blob)) return 'science';
+    return 'community';
+  }
+
+  function getFilteredSortedChannels(queryOverride) {
+    const q = (queryOverride !== undefined ? queryOverride : (channelDirectorySearch || searchQuery || '')).trim().toLowerCase();
+    let list = (publicChannelsList || []).filter(ch => {
+      if (!ch) return false;
+      if (channelDirectoryCategory && channelDirectoryCategory !== 'all') {
+        if (getChannelCategoryBucket(ch) !== channelDirectoryCategory) return false;
+      }
+      if (!q) return true;
+      return `${ch.name} ${ch.slug} ${ch.tagline} ${ch.description}`.toLowerCase().includes(q);
+    });
+    list = [...list].sort((a, b) => {
+      if (channelDirectorySort === 'popular') {
+        return (Number(b.memberCount) || 0) - (Number(a.memberCount) || 0);
+      }
+      if (channelDirectorySort === 'new') {
+        return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+      }
+      const sa = Number(a.trendingScore) || (getPostsForPublicChannel(a.slug).length * 10 + (Number(a.memberCount) || 0) * 0.4);
+      const sb = Number(b.trendingScore) || (getPostsForPublicChannel(b.slug).length * 10 + (Number(b.memberCount) || 0) * 0.4);
+      return sb - sa;
+    });
+    return list;
+  }
+
   function buildChannelDirectoryCardsHTML(matchingChannels) {
     if (!matchingChannels || matchingChannels.length === 0) {
       return `
@@ -9049,9 +10009,10 @@
         </div>
       `;
     }
-    return matchingChannels.map(ch => {
+    return matchingChannels.map((ch, idx) => {
       const isFollowing = followedChannelsSet.has(ch.slug);
-      const postCount = getPostsForPublicChannel(ch.slug).length;
+      const postCount = Math.max(Number(ch.postCount) || 0, getPostsForPublicChannel(ch.slug).length);
+      const isHot = channelDirectorySort === 'trending' && idx < 2 && ((Number(ch.trendingScore) || 0) > 0 || postCount > 0);
       const coverStyle = ch.coverImage
         ? `background-image:url('${esc(ch.coverImage)}');`
         : `background:${ch.coverGradient || ch.accent || '#c84b2f'};`;
@@ -9067,7 +10028,7 @@
                 onclick="toggleFollowChannel('${esc(ch.slug)}', event)"
               >${isFollowing ? 'Following' : 'Follow'}</button>
             </div>
-            <div class="channel-dir-name">${esc(ch.name)}${ch.verified ? ' ✓' : ''}</div>
+            <div class="channel-dir-name">${esc(ch.name)}${ch.verified ? ' ✓' : ''}${isHot ? `<span class="channel-trending-tag">▲ Trending</span>` : ''}</div>
             <div class="channel-dir-meta">c/${esc(ch.slug)} · ${Number(ch.memberCount || 0).toLocaleString()} followers · ${postCount} post${postCount !== 1 ? 's' : ''}</div>
             <div class="channel-dir-desc">${esc(ch.tagline || ch.description || '')}</div>
           </div>
@@ -9078,21 +10039,20 @@
 
   window.handleChannelDirSearch = function (val) {
     channelDirectorySearch = String(val || '');
+    const clearBtn = document.getElementById('channelDirClearBtn');
+    if (clearBtn) clearBtn.style.display = channelDirectorySearch ? 'inline-flex' : 'none';
     const grid = document.getElementById('channelDirectoryGrid');
     const feedCount = document.getElementById('feedCount');
     if (activeViewMode === 'channels' && grid) {
       const q = (channelDirectorySearch || searchQuery || '').trim().toLowerCase();
-      const matchingChannels = (publicChannelsList || []).filter(ch => {
-        if (!q) return true;
-        return `${ch.name} ${ch.slug} ${ch.tagline} ${ch.description}`.toLowerCase().includes(q);
-      });
+      const matchingChannels = getFilteredSortedChannels(q);
       if (feedCount) {
         feedCount.textContent = `${matchingChannels.length} public channel${matchingChannels.length !== 1 ? 's' : ''}`;
       }
       grid.innerHTML = buildChannelDirectoryCardsHTML(matchingChannels);
       scheduleFramerCardStagger(grid, {
         selector: '.channel-dir-card',
-        viewKey: `channels|${q}`,
+        viewKey: `channels|${channelDirectorySort}|${channelDirectoryCategory}|${q}`,
         staggerStep: 0.042,
         startDelay: 0.01,
         yOffset: 16,
@@ -9123,6 +10083,11 @@
   };
 
   window.openCreateChannelModal = function () {
+    if (!currentUser || !currentUser.usernameLower) {
+      showToast('Please sign in to create a public channel.');
+      openAuthModal('login');
+      return;
+    }
     const errEl = document.getElementById('createChannelError');
     if (errEl) { errEl.textContent = ''; errEl.classList.remove('show'); }
     ['newChannelName', 'newChannelSlug', 'newChannelTagline', 'newChannelDesc', 'newChannelRules'].forEach(id => {
@@ -9167,6 +10132,12 @@
   };
 
   window.submitCreateChannel = async function () {
+    if (!currentUser || !currentUser.usernameLower) {
+      closeCreateChannelModal();
+      showToast('Please sign in to create a public channel.');
+      openAuthModal('login');
+      return;
+    }
     const errEl = document.getElementById('createChannelError');
     const showErr = (msg) => {
       if (errEl) { errEl.textContent = msg; errEl.classList.add('show'); }
@@ -9198,7 +10169,7 @@
           accent: newChannelDraftAccent,
           rules,
           actorKey: getSocialActorKeyForChannels(),
-          creatorUsername: currentUser ? currentUser.usernameLower : 'community'
+          creatorUsername: currentUser.usernameLower
         })
       });
       const data = await res.json();
@@ -11280,6 +12251,11 @@
   }, { passive: true });
 
   window.openComposeModal = function (preselectChannelSlug = null) {
+    if (!currentUser || !currentUser.usernameLower) {
+      showToast('Please sign in to post a Flow or join a channel.');
+      openAuthModal('login');
+      return;
+    }
     if (typeof window.triggerHapticFeedback === 'function') {
       window.triggerHapticFeedback('tab');
     }
@@ -11291,10 +12267,13 @@
       : (activeViewMode === 'channel' && activeChannelSlug ? activeChannelSlug : '');
     renderChannelSelectOptions(targetSlug);
     if (headerTitle) headerTitle.textContent = targetSlug ? `Post to c/${targetSlug}` : 'Post a Flow';
-    if (submitBtn) submitBtn.textContent = currentUser ? 'Publish Flow →' : 'Sign In to Publish →';
+    if (submitBtn) submitBtn.textContent = 'Publish Flow →';
+    clearImageAttachment();
+    clearLinkAttachment();
+    if (typeof clearPollAttachment === 'function') clearPollAttachment();
     openModalWithMotion('composeModalBackdrop');
     document.getElementById('fabPostBtn')?.classList.add('modal-open');
-    if (currentUser && 'Notification' in window && Notification.permission === 'default') {
+    if ('Notification' in window && Notification.permission === 'default') {
       requestBrowserNotificationPermission(true);
     }
   };
@@ -11322,11 +12301,16 @@
       selectEl.value = effectiveCat;
     }
 
-    // Populate existing image attachment if any
-    if (post.imageUrl) {
-      draftImageData = post.imageUrl;
-      document.getElementById('postImageUrl').value = post.imageUrl.startsWith('http') ? post.imageUrl : '';
-      showComposeImagePreview(post.imageUrl);
+    // Populate existing gallery / image attachment if any
+    const existingGallery = Array.isArray(postGalleriesMap[post.id]) && postGalleriesMap[post.id].length > 0
+      ? postGalleriesMap[post.id]
+      : (post.imageUrl ? [post.imageUrl] : []);
+    if (existingGallery.length > 0) {
+      draftGalleryImages = existingGallery.slice(0, 4);
+      draftImageData = draftGalleryImages[0] || '';
+      document.getElementById('postImageUrl').value = (draftGalleryImages.length === 1 && draftGalleryImages[0].startsWith('http')) ? draftGalleryImages[0] : '';
+      showComposeImagePreview(draftGalleryImages.length === 1 ? draftGalleryImages[0] : '');
+      renderComposeGalleryStrip();
       document.getElementById('imageAttachmentPanel').classList.add('open');
       document.getElementById('toggleImgBtn').classList.add('active');
     } else {
@@ -11337,11 +12321,14 @@
     if (post.linkUrl) {
       document.getElementById('postLinkUrl').value = post.linkUrl || '';
       document.getElementById('postLinkTitle').value = post.linkTitle || '';
+      draftLinkPreview = postLinkPreviewsMap[post.id] || null;
+      renderComposeLinkPreview(draftLinkPreview);
       document.getElementById('linkAttachmentPanel').classList.add('open');
       document.getElementById('toggleLinkBtn').classList.add('active');
     } else {
       clearLinkAttachment();
     }
+    if (typeof clearPollAttachment === 'function') clearPollAttachment();
 
     openModalWithMotion('composeModalBackdrop');
     document.getElementById('fabPostBtn')?.classList.add('modal-open');
@@ -12522,46 +13509,113 @@
     }
   }
 
-  // ── COMPOSE ATTACHMENTS LOGIC ───────────────────────────────────────────────
+  // ── COMPOSE ATTACHMENTS LOGIC (MULTI-PHOTO, LINK PREVIEW, POLLS) ────────────
   window.toggleAttachmentPanel = function (type) {
     const imgPanel = document.getElementById('imageAttachmentPanel');
     const linkPanel = document.getElementById('linkAttachmentPanel');
+    const pollPanel = document.getElementById('pollAttachmentPanel');
     const imgBtn = document.getElementById('toggleImgBtn');
     const linkBtn = document.getElementById('toggleLinkBtn');
+    const pollBtn = document.getElementById('togglePollBtn');
 
-    if (type === 'image') {
+    if (type === 'image' && imgPanel) {
       const open = !imgPanel.classList.contains('open');
       imgPanel.classList.toggle('open', open);
-      imgBtn.classList.toggle('active', open);
-    } else if (type === 'link') {
+      imgBtn?.classList.toggle('active', open);
+    } else if (type === 'link' && linkPanel) {
       const open = !linkPanel.classList.contains('open');
       linkPanel.classList.toggle('open', open);
-      linkBtn.classList.toggle('active', open);
+      linkBtn?.classList.toggle('active', open);
+    } else if (type === 'poll' && pollPanel) {
+      const open = !pollPanel.classList.contains('open');
+      pollPanel.classList.toggle('open', open);
+      pollBtn?.classList.toggle('active', open);
     }
   };
 
+  function renderComposeGalleryStrip() {
+    const strip = document.getElementById('composeGalleryStrip');
+    if (!strip) return;
+    if (!Array.isArray(draftGalleryImages) || draftGalleryImages.length === 0) {
+      strip.innerHTML = '';
+      return;
+    }
+    strip.innerHTML = draftGalleryImages.map((src, idx) => `
+      <div class="compose-gallery-thumb">
+        <img src="${esc(src)}" alt="Photo ${idx + 1}" />
+        <button type="button" onclick="removeDraftGalleryImage(${idx})" aria-label="Remove photo ${idx + 1}">✕</button>
+      </div>
+    `).join('');
+  }
+
+  window.removeDraftGalleryImage = function (idx) {
+    if (!Array.isArray(draftGalleryImages)) draftGalleryImages = [];
+    draftGalleryImages.splice(idx, 1);
+    draftImageData = draftGalleryImages[0] || '';
+    showComposeImagePreview(draftGalleryImages.length === 1 ? draftGalleryImages[0] : '');
+    renderComposeGalleryStrip();
+  };
+
+  window.addDraftImageUrl = function () {
+    const inp = document.getElementById('postImageUrl');
+    const raw = (inp?.value || '').trim();
+    if (!raw) return;
+    const url = normalizeUrl(raw);
+    if (draftGalleryImages.length >= 4) {
+      showToast('You can attach up to 4 photos per flow.');
+      return;
+    }
+    if (!draftGalleryImages.includes(url)) {
+      draftGalleryImages.push(url);
+    }
+    draftImageData = draftGalleryImages[0] || '';
+    if (inp) inp.value = '';
+    showComposeImagePreview(draftGalleryImages.length === 1 ? draftGalleryImages[0] : '');
+    renderComposeGalleryStrip();
+  };
+
   window.handlePostImageFile = async function (e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const remaining = Math.max(0, 4 - draftGalleryImages.length);
+    if (remaining === 0) {
+      showToast('Maximum 4 photos per flow.');
+      return;
+    }
+    const toProcess = files.slice(0, remaining);
     try {
-      draftImageData = await compressImageFile(file, 900, 0.76);
-      document.getElementById('postImageUrl').value = '';
-      showComposeImagePreview(draftImageData);
+      for (const file of toProcess) {
+        const compressed = await compressImageFile(file, 900, 0.76);
+        if (compressed) draftGalleryImages.push(compressed);
+      }
+      draftImageData = draftGalleryImages[0] || '';
+      const urlInp = document.getElementById('postImageUrl');
+      if (urlInp) urlInp.value = '';
+      showComposeImagePreview(draftGalleryImages.length === 1 ? draftGalleryImages[0] : '');
+      renderComposeGalleryStrip();
+      if (files.length > remaining) {
+        showToast('Added first 4 photos (carousel max is 4).');
+      }
     } catch (err) {
       showToast('Could not read image file.');
+    } finally {
+      e.target.value = '';
     }
   };
 
   window.handlePostImageUrlInput = function () {
     const val = document.getElementById('postImageUrl').value.trim();
-    draftImageData = val;
-    showComposeImagePreview(val);
+    if (draftGalleryImages.length === 0) {
+      draftImageData = val;
+      showComposeImagePreview(val);
+    }
   };
 
   function showComposeImagePreview(src) {
     const wrap = document.getElementById('composeImgPreviewWrap');
     const img = document.getElementById('composeImgPreview');
-    if (src) {
+    if (!wrap || !img) return;
+    if (src && draftGalleryImages.length <= 1) {
       img.src = src;
       wrap.classList.add('show');
     } else {
@@ -12572,19 +13626,135 @@
 
   window.clearImageAttachment = function () {
     draftImageData = '';
-    document.getElementById('postImageFile').value = '';
-    document.getElementById('postImageUrl').value = '';
+    draftGalleryImages = [];
+    const fi = document.getElementById('postImageFile');
+    const iu = document.getElementById('postImageUrl');
+    if (fi) fi.value = '';
+    if (iu) iu.value = '';
     showComposeImagePreview('');
-    document.getElementById('imageAttachmentPanel').classList.remove('open');
-    document.getElementById('toggleImgBtn').classList.remove('active');
+    renderComposeGalleryStrip();
+    document.getElementById('imageAttachmentPanel')?.classList.remove('open');
+    document.getElementById('toggleImgBtn')?.classList.remove('active');
+  };
+
+  function renderComposeLinkPreview(preview) {
+    const box = document.getElementById('composeLinkPreviewBox');
+    if (!box) return;
+    if (!preview || !preview.url) {
+      box.innerHTML = '';
+      return;
+    }
+    const safeUrl = esc(preview.url);
+    const safeImg = preview.image ? esc(preview.image) : '';
+    const safeSite = esc(preview.siteName || preview.domain || '');
+    const safeTitle = esc(preview.title || preview.url);
+    const safeDesc = esc(preview.description || '');
+    box.innerHTML = `
+      <a class="pf-link-preview" href="${safeUrl}" target="_blank" rel="noopener noreferrer">
+        ${safeImg ? `<img class="pf-link-preview-img" src="${safeImg}" alt="${safeTitle}" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ''}
+        <div class="pf-link-preview-body">
+          <div class="pf-link-preview-site">${safeSite}</div>
+          <div class="pf-link-preview-title">${safeTitle}</div>
+          ${safeDesc ? `<div class="pf-link-preview-desc">${safeDesc}</div>` : ''}
+        </div>
+      </a>
+    `;
+  }
+
+  window.fetchDraftLinkPreview = async function () {
+    const raw = (document.getElementById('postLinkUrl')?.value || '').trim();
+    const url = normalizeUrl(raw);
+    if (!url) {
+      draftLinkPreview = null;
+      renderComposeLinkPreview(null);
+      return;
+    }
+    const btn = document.getElementById('btnFetchLinkPreview');
+    if (btn) { btn.disabled = true; btn.textContent = 'Fetching…'; }
+    try {
+      const res = await fetch(`${getApiBaseOrigin()}/api/link-preview?url=${encodeURIComponent(url)}`);
+      const data = await res.json();
+      if (res.ok && data && data.ok && data.preview) {
+        draftLinkPreview = data.preview;
+        const titleInp = document.getElementById('postLinkTitle');
+        if (titleInp && !titleInp.value.trim() && data.preview.title) {
+          titleInp.value = data.preview.title.slice(0, 100);
+        }
+        renderComposeLinkPreview(draftLinkPreview);
+      } else {
+        showToast(data?.error || 'Could not load link preview.');
+      }
+    } catch (e) {
+      showToast('Could not fetch link preview.');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Fetch Preview'; }
+    }
   };
 
   window.clearLinkAttachment = function () {
-    document.getElementById('postLinkUrl').value = '';
-    document.getElementById('postLinkTitle').value = '';
-    document.getElementById('linkAttachmentPanel').classList.remove('open');
-    document.getElementById('toggleLinkBtn').classList.remove('active');
+    draftLinkPreview = null;
+    const u = document.getElementById('postLinkUrl');
+    const t = document.getElementById('postLinkTitle');
+    if (u) u.value = '';
+    if (t) t.value = '';
+    renderComposeLinkPreview(null);
+    document.getElementById('linkAttachmentPanel')?.classList.remove('open');
+    document.getElementById('toggleLinkBtn')?.classList.remove('active');
   };
+
+  window.addPollOptionInput = function () {
+    const wrap = document.getElementById('pollBuilderOptions');
+    if (!wrap) return;
+    const count = wrap.querySelectorAll('.poll-builder-row').length;
+    if (count >= 4) {
+      showToast('Polls support up to 4 options.');
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'poll-builder-row';
+    row.innerHTML = `
+      <input type="text" class="poll-opt-input" placeholder="Option ${count + 1}" maxlength="80" />
+      <button type="button" class="btn-comment-del" onclick="removePollOptionRow(this)" aria-label="Remove option">✕</button>
+    `;
+    wrap.appendChild(row);
+  };
+
+  window.removePollOptionRow = function (btnEl) {
+    const wrap = document.getElementById('pollBuilderOptions');
+    if (!wrap || wrap.querySelectorAll('.poll-builder-row').length <= 2) return;
+    btnEl?.closest('.poll-builder-row')?.remove();
+  };
+
+  window.clearPollAttachment = function () {
+    const q = document.getElementById('postPollQuestion');
+    if (q) q.value = '';
+    const wrap = document.getElementById('pollBuilderOptions');
+    if (wrap) {
+      wrap.innerHTML = `
+        <div class="poll-builder-row"><input type="text" class="poll-opt-input" placeholder="Option 1" maxlength="80" /></div>
+        <div class="poll-builder-row"><input type="text" class="poll-opt-input" placeholder="Option 2" maxlength="80" /></div>
+      `;
+    }
+    const dur = document.getElementById('postPollDuration');
+    if (dur) dur.value = '72';
+    document.getElementById('pollAttachmentPanel')?.classList.remove('open');
+    document.getElementById('togglePollBtn')?.classList.remove('active');
+  };
+
+  function collectDraftPoll(fallbackQuestion) {
+    const inputs = Array.from(document.querySelectorAll('#pollBuilderOptions .poll-opt-input'));
+    const options = inputs
+      .map((inp, idx) => ({ id: `opt_${idx}`, text: (inp.value || '').trim().slice(0, 80) }))
+      .filter(o => o.text.length > 0);
+    if (options.length < 2) return null;
+    const rawQ = (document.getElementById('postPollQuestion')?.value || '').trim();
+    const hours = Number(document.getElementById('postPollDuration')?.value || 0);
+    return {
+      question: (rawQ || fallbackQuestion || 'Community Poll').slice(0, 140),
+      options: options.slice(0, 4),
+      expiresAt: hours > 0 ? Date.now() + hours * 3600 * 1000 : null
+    };
+  }
 
   function normalizeUrl(raw) {
     if (!raw) return '';
@@ -12610,14 +13780,21 @@
     const linkTitle = document.getElementById('postLinkTitle').value.trim();
     const linkUrl = normalizeUrl(rawLinkUrl);
 
+    const pendingUrl = document.getElementById('postImageUrl')?.value.trim();
+    const effectiveGallery = draftGalleryImages.length > 0
+      ? draftGalleryImages.slice(0, 4)
+      : (draftImageData ? [draftImageData] : (pendingUrl ? [normalizeUrl(pendingUrl)] : []));
+    const primaryImage = effectiveGallery[0] || '';
+    const draftPoll = collectDraftPoll(title || body.slice(0, 80));
+
     const isDev = isDeveloperUser(currentUser.usernameLower);
     if (selectedTag === 'updates' && !isDev) {
       showToast('Only @Marvelist can post in Updates.');
       return;
     }
 
-    if (!body && !draftImageData && !linkUrl) {
-      showToast('Write something or attach an image/link first!');
+    if (!body && !primaryImage && !linkUrl && !draftPoll) {
+      showToast('Write something or attach a photo, link, or poll first!');
       return;
     }
 
@@ -12626,14 +13803,71 @@
     const isEditing = Boolean(editingPostId);
     btn.textContent = isEditing ? 'Saving…' : 'Publishing…';
 
+    const syncRichPostMeta = (postId) => {
+      if (!postId) return;
+      const metaPayload = { actorKey: getSocialActorKeyForChannels() };
+      let hasMeta = false;
+      if (effectiveGallery.length > 0) {
+        postGalleriesMap[postId] = effectiveGallery;
+        metaPayload.gallery = effectiveGallery;
+        hasMeta = true;
+      }
+      if (draftLinkPreview && draftLinkPreview.url) {
+        postLinkPreviewsMap[postId] = draftLinkPreview;
+        metaPayload.linkPreview = draftLinkPreview;
+        hasMeta = true;
+      }
+      if (draftPoll) {
+        postPollsMap[postId] = {
+          question: draftPoll.question,
+          expiresAt: draftPoll.expiresAt,
+          totalVotes: 0,
+          userVoteOptionId: null,
+          options: draftPoll.options.map(o => ({ id: o.id, text: o.text, count: 0, pct: 0 }))
+        };
+        metaPayload.poll = draftPoll;
+        hasMeta = true;
+      }
+      if (hasMeta) {
+        fetch(`${getApiBaseOrigin()}/api/posts/${encodeURIComponent(postId)}/meta`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(metaPayload)
+        }).then(r => r.ok ? r.json() : null).then(d => {
+          if (d && d.ok) {
+            if (d.poll) postPollsMap[postId] = d.poll;
+            if (d.gallery) postGalleriesMap[postId] = d.gallery;
+            if (d.linkPreview) postLinkPreviewsMap[postId] = d.linkPreview;
+            const p = findPostAnywhere(postId);
+            if (p) updateCardInteractionsInPlace(p);
+          }
+        }).catch(() => {});
+      }
+    };
+
     const mirrorPostToChannelServer = (postObj) => {
       if (!selectedChannel || !postObj || !postObj.id) return;
       postChannelsMap[postObj.id] = selectedChannel;
       fetch(`${getApiBaseOrigin()}/api/channels/${encodeURIComponent(selectedChannel)}/posts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ post: { ...postObj, channelSlug: selectedChannel } })
+        body: JSON.stringify({
+          post: { ...postObj, channelSlug: selectedChannel },
+          gallery: effectiveGallery.length > 0 ? effectiveGallery : undefined,
+          linkPreview: (draftLinkPreview && draftLinkPreview.url) ? draftLinkPreview : undefined,
+          poll: draftPoll || undefined
+        })
       }).catch(() => {});
+    };
+
+    const resetComposeDrafts = () => {
+      document.getElementById('postTitle').value = '';
+      document.getElementById('postBody').value  = '';
+      document.getElementById('postTag').value   = 'other';
+      clearImageAttachment();
+      clearLinkAttachment();
+      clearPollAttachment();
+      closeComposeModal();
     };
 
     try {
@@ -12662,7 +13896,7 @@
           authorAvatar: currentUser.avatar || existingPost.authorAvatar || '',
           authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
           ownerToken: existingPost.ownerToken || `user:${currentUser.usernameLower}`,
-          imageUrl: draftImageData || null,
+          imageUrl: primaryImage || null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
           editedAt: Date.now(),
@@ -12672,16 +13906,12 @@
         const postRef = doc(db, "posts", targetPostId);
         await deleteDoc(postRef);
         await setDoc(postRef, updatedPayload);
+        syncRichPostMeta(targetPostId);
         if (selectedChannel) {
           mirrorPostToChannelServer({ ...updatedPayload, id: targetPostId, ts: Date.now(), createdAt: Date.now() });
         }
-
-        document.getElementById('postTitle').value = '';
-        document.getElementById('postBody').value  = '';
-        document.getElementById('postTag').value   = 'other';
-        clearImageAttachment();
-        clearLinkAttachment();
-        closeComposeModal();
+        emitMentionActivities(`${title} ${body}`, targetPostId, selectedChannel);
+        resetComposeDrafts();
         showToast('Flow updated!');
       } else {
         const payload = {
@@ -12696,16 +13926,18 @@
           authorAvatar: currentUser.avatar || '',
           authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
           ownerToken: `user:${currentUser.usernameLower}`,
-          imageUrl: draftImageData || null,
+          imageUrl: primaryImage || null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
           ts: serverTimestamp()
         };
 
         const newDocRef = await addDoc(postsCol, payload);
+        syncRichPostMeta(newDocRef.id);
         if (selectedChannel) {
           mirrorPostToChannelServer({ ...payload, id: newDocRef.id, ts: Date.now(), createdAt: Date.now() });
         }
+        emitMentionActivities(`${title} ${body}`, newDocRef.id, selectedChannel);
 
         // If developer created this flow, send push broadcast to all subscribed users
         if (isDev) {
@@ -12721,12 +13953,7 @@
           }).catch(() => {});
         }
 
-        document.getElementById('postTitle').value = '';
-        document.getElementById('postBody').value  = '';
-        document.getElementById('postTag').value   = 'other';
-        clearImageAttachment();
-        clearLinkAttachment();
-        closeComposeModal();
+        resetComposeDrafts();
         showToast(selectedChannel ? `Published to c/${selectedChannel}!` : 'Flow published to the board!');
       }
     } catch (e) {
@@ -12751,7 +13978,7 @@
           authorAvatar: currentUser?.avatar || '',
           authorBio: (usersDirectory[currentUser?.usernameLower]?.bio ?? currentUser?.bio ?? '').slice(0, 300),
           ownerToken: currentUser ? `user:${currentUser.usernameLower}` : `guest:${localPostId}`,
-          imageUrl: draftImageData || null,
+          imageUrl: primaryImage || null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
           ts: Date.now(),
@@ -12759,16 +13986,13 @@
           isLocal: true
         };
         allPosts.unshift(localFlow);
+        syncRichPostMeta(localPostId);
         if (selectedChannel) mirrorPostToChannelServer(localFlow);
+        emitMentionActivities(`${title} ${body}`, localPostId, selectedChannel);
         saveCachedBoardPosts(allPosts);
         renderAll();
 
-        document.getElementById('postTitle').value = '';
-        document.getElementById('postBody').value  = '';
-        document.getElementById('postTag').value   = 'other';
-        clearImageAttachment();
-        clearLinkAttachment();
-        closeComposeModal();
+        resetComposeDrafts();
         showToast(selectedChannel ? `Published to c/${selectedChannel}!` : '✨ Flow saved to your board locally!');
       } else {
         showToast(isEditing ? 'Error updating flow.' : 'Error publishing flow.');
@@ -13749,6 +14973,12 @@
         createdAt: Date.now()
       });
       openCommentsSet.add(postId);
+      if (replyTarget && replyTarget.author) {
+        emitSocialActivity({ type: 'reply', targetUser: replyTarget.author, postId, channelSlug: resolvePostChannelSlug(post), text });
+      } else if (post.authorUsername) {
+        emitSocialActivity({ type: 'reply', targetUser: post.authorUsername, postId, channelSlug: resolvePostChannelSlug(post), text });
+      }
+      emitMentionActivities(text, postId, resolvePostChannelSlug(post));
       inp.value = '';
       window.clearReplyToComment(postId);
       cardDomCache.delete(postId);
@@ -13775,8 +15005,14 @@
         createdAt: Date.now()
       });
 
-      // Notify post author via Web Push in case their app / website is closed
+      if (replyTarget && replyTarget.author) {
+        emitSocialActivity({ type: 'reply', targetUser: replyTarget.author, postId, channelSlug: resolvePostChannelSlug(post), text });
+      }
+      emitMentionActivities(text, postId, resolvePostChannelSlug(post));
+
+      // Notify post author via Web Push & Activity Inbox
       if (post.authorUsername && post.authorUsername.toLowerCase() !== currentUser.usernameLower) {
+        emitSocialActivity({ type: 'reply', targetUser: post.authorUsername, postId, channelSlug: resolvePostChannelSlug(post), text });
         fetch(`${getApiBaseOrigin()}/api/push-notify-reply`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -16338,6 +17574,7 @@
     const isDev = Boolean(currentUser && isDeveloperUser(currentUser.usernameLower));
 
     const repliesCount = currentUser ? getRepliesToMyPosts().length : 0;
+    const inboxBadgeCount = currentUser ? Math.max(activityUnreadCount, activityItemsList.length > 0 ? activityUnreadCount : repliesCount) : 0;
     const pendingIn = getIncomingPendingRequestsForMe().length;
     const totalChats = getMyConversationPeers().length;
     const nonNewsFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news' && getRigidNewsCategoryKey(p) !== 'hotties').length;
@@ -16353,7 +17590,7 @@
     setTextIfChanged(quickCountNewsEl, generalNewsColumnCount);
     setTextIfChanged(countMyEl, currentUser ? getMyPosts().length : 0);
     setTextIfChanged(countStarEl, getStarredPosts().filter(p => isHottiesAgeVerified() || getRigidNewsCategoryKey(p) !== 'hotties').length);
-    setTextIfChanged(countRepEl, repliesCount);
+    setTextIfChanged(countRepEl, inboxBadgeCount);
     setTextIfChanged(countMsgEl, pendingIn > 0 ? `${pendingIn} new` : totalChats);
 
     if (sideBtnReports) {
@@ -16394,8 +17631,8 @@
 
     const appRepBadge = document.getElementById('appNavCountReplies');
     if (appRepBadge) {
-      setTextIfChanged(appRepBadge, repliesCount);
-      appRepBadge.classList.toggle('show', repliesCount > 0);
+      setTextIfChanged(appRepBadge, inboxBadgeCount);
+      appRepBadge.classList.toggle('show', inboxBadgeCount > 0);
     }
     const appMsgBadge = document.getElementById('appNavCountMessages');
     if (appMsgBadge) {
@@ -16698,62 +17935,140 @@
       return;
     }
 
-    // MODE 3: REPLIES TO MY FLOWS PAGE
+    // MODE 3: UNIFIED ACTIVITY INBOX (REPLIES, @MENTIONS, FOLLOWS & UPVOTES)
     if (activeViewMode === 'replies') {
-      if (sectionTitle) sectionTitle.textContent = 'Replies to My Flows';
+      if (sectionTitle) sectionTitle.textContent = 'Activity';
       if (filterWrap) filterWrap.style.display = 'none';
       if (viewBanner) {
         viewBanner.classList.add('show');
-        viewBannerText.innerHTML = `💬 Viewing replies to flows posted by <strong>@${esc(currentUser?.username || '')}</strong>`;
+        viewBannerText.innerHTML = `🔔 Replies, @mentions, follows &amp; votes for <strong>@${esc(currentUser?.username || '')}</strong>`;
       }
 
-      let repliesList = getRepliesToMyPosts();
+      const combined = [];
+      const seenKeys = new Set();
+
+      // Merge server-tracked social activity records
+      (activityItemsList || []).forEach(act => {
+        if (!act) return;
+        const key = act.id || `${act.type}|${act.actorUsername}|${act.postId}|${act.createdAt}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        combined.push({
+          id: key,
+          type: act.type || 'mention',
+          actor: act.actor || act.actorUsername || 'Someone',
+          actorUsername: act.actorUsername || '',
+          postId: act.postId || '',
+          channelSlug: act.channelSlug || '',
+          text: act.text || '',
+          createdAt: Number(act.createdAt) || 0,
+          read: Boolean(act.read)
+        });
+      });
+
+      // Merge live Firestore replies to my flows
+      getRepliesToMyPosts().forEach(({ comment, post }) => {
+        const cid = comment?.docId || comment?.id || `${post?.id}_${comment?.createdAt}`;
+        const dup = combined.some(x => x.type === 'reply' && x.postId === post?.id && x.actorUsername === (comment?.authorUsername || '').toLowerCase() && Math.abs((x.createdAt || 0) - (comment?.createdAt || 0)) < 15000);
+        if (dup) return;
+        combined.push({
+          id: `reply_${cid}`,
+          type: 'reply',
+          actor: comment.author || 'Anonymous',
+          actorUsername: comment.authorUsername || '',
+          postId: post?.id || '',
+          channelSlug: resolvePostChannelSlug(post) || '',
+          text: comment.text || '',
+          createdAt: Number(comment.createdAt) || 0,
+          read: (typeof seenReplyIdsSet !== 'undefined' && seenReplyIdsSet.has(cid))
+        });
+      });
+
+      combined.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      let filtered = combined.filter(item => {
+        if (activeActivityTab === 'replies') return item.type === 'reply';
+        if (activeActivityTab === 'mentions') return item.type === 'mention';
+        if (activeActivityTab === 'follows') return item.type === 'follow_user' || item.type === 'follow_channel' || item.type === 'upvote';
+        return true;
+      });
+
       if (qLower) {
-        repliesList = repliesList.filter(({ comment, post }) =>
-          String(comment.text || '').toLowerCase().includes(qLower) ||
-          String(comment.author || '').toLowerCase().includes(qLower.replace(/^@/, '')) ||
-          matchesSearchQuery(post, qLower)
+        const qUser = qLower.replace(/^@/, '');
+        filtered = filtered.filter(item =>
+          String(item.text || '').toLowerCase().includes(qLower) ||
+          String(item.actor || '').toLowerCase().includes(qUser) ||
+          String(item.channelSlug || '').toLowerCase().includes(qUser)
         );
       }
 
-      feedCount.textContent = `${repliesList.length} repl${repliesList.length !== 1 ? 'ies' : 'y'}`;
+      const unreadTotal = combined.filter(i => !i.read).length;
+      feedCount.textContent = unreadTotal > 0
+        ? `${filtered.length} item${filtered.length !== 1 ? 's' : ''} · ${unreadTotal} unread`
+        : `${filtered.length} item${filtered.length !== 1 ? 's' : ''}`;
 
-      if (repliesList.length === 0) {
-        feed.innerHTML = `<div class="empty-state"><span class="empty-icon">💬</span><p>No replies to your flows yet.</p></div>`;
+      const frag = document.createDocumentFragment();
+      const tabsBar = document.createElement('div');
+      tabsBar.className = 'activity-tabs-bar';
+      tabsBar.innerHTML = `
+        <div class="social-seg-group" role="tablist" aria-label="Activity Filters">
+          <button type="button" class="social-seg-btn ${activeActivityTab === 'all' ? 'active' : ''}" onclick="setActivityTab('all')">All</button>
+          <button type="button" class="social-seg-btn ${activeActivityTab === 'replies' ? 'active' : ''}" onclick="setActivityTab('replies')">Replies</button>
+          <button type="button" class="social-seg-btn ${activeActivityTab === 'mentions' ? 'active' : ''}" onclick="setActivityTab('mentions')">Mentions</button>
+          <button type="button" class="social-seg-btn ${activeActivityTab === 'follows' ? 'active' : ''}" onclick="setActivityTab('follows')">Follows</button>
+        </div>
+        ${combined.length > 0 ? `<button type="button" class="btn-small" onclick="markAllActivityRead()">Mark all read</button>` : ''}
+      `;
+      frag.appendChild(tabsBar);
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.innerHTML = `<span class="empty-icon">🔔</span><p>No ${activeActivityTab === 'all' ? 'activity' : esc(activeActivityTab)} yet.</p>`;
+        frag.appendChild(empty);
+        feed.replaceChildren(frag);
         return;
       }
 
-      feed.innerHTML = '';
-      repliesList.forEach(({ comment, post }) => {
+      const listWrap = document.createElement('div');
+      filtered.forEach(item => {
         const card = document.createElement('div');
-        card.className = 'reply-page-card';
-        const commentIsDev = isDeveloperUser(comment.authorUsername || comment.author);
-        const cAvatar = (comment.authorUsername && usersDirectory[comment.authorUsername]?.avatar) || comment.authorAvatar || '';
-        const cTime = comment.createdAt ? formatTime(new Date(comment.createdAt)) : '';
-        const postExcerpt = post.title || (post.hasEmptyBody ? 'Attached media flow' : (post.body || '').slice(0, 70));
+        card.className = `activity-card ${item.read ? '' : 'unread'}`;
+        let icon = '🔔';
+        let verb = 'interacted with you';
+        if (item.type === 'reply') { icon = '💬'; verb = item.channelSlug ? `replied in c/${esc(item.channelSlug)}` : 'replied to your flow'; }
+        else if (item.type === 'mention') { icon = '@'; verb = item.channelSlug ? `mentioned you in c/${esc(item.channelSlug)}` : 'mentioned you'; }
+        else if (item.type === 'follow_user') { icon = '👤'; verb = 'started following you'; }
+        else if (item.type === 'follow_channel') { icon = '✦'; verb = `followed your channel c/${esc(item.channelSlug)}`; }
+        else if (item.type === 'upvote') { icon = '▲'; verb = 'upvoted your flow'; }
 
+        card.onclick = () => {
+          if (item.postId) jumpToFlowFromReply(item.postId);
+          else if (item.type === 'follow_channel' && item.channelSlug) openPublicChannel(item.channelSlug, 'posts');
+          else if (item.actorUsername) openUserProfileModal(item.actor, item.actorUsername, null);
+        };
+
+        const timeLabel = item.createdAt ? formatTime(new Date(item.createdAt)) : '';
         card.innerHTML = `
-          <div class="reply-page-context">
-            <span>On your flow: <strong>${esc(postExcerpt)}</strong></span>
-            <button type="button" class="btn-small" onclick="jumpToFlowFromReply('${post.id}')">View Flow →</button>
+          <div class="activity-icon-wrap" aria-hidden="true">${icon}</div>
+          <div class="activity-body">
+            <div class="activity-head"><strong>@${esc(item.actor)}</strong> ${verb}</div>
+            ${item.text ? `<div class="activity-snippet">${formatRichTextWithMentions(item.text)}</div>` : ''}
+            ${timeLabel ? `<div class="activity-time">${esc(timeLabel)}</div>` : ''}
           </div>
-          <div class="comment-item ${commentIsDev ? 'comment-developer' : ''}" style="margin: 0;">
-            <span class="clickable-profile" onclick="openUserProfileModal('${esc(comment.author || 'Anonymous')}', '${esc(comment.authorUsername || '')}', event)" title="View @${esc(comment.author || 'Anonymous')} profile">
-              ${renderAvatarHTML(comment.author || 'Anonymous', cAvatar, 'avatar-sm', commentIsDev)}
-            </span>
-            <div class="comment-content">
-              <div class="comment-header">
-                <span class="comment-author clickable-profile" onclick="openUserProfileModal('${esc(comment.author || 'Anonymous')}', '${esc(comment.authorUsername || '')}', event)" title="View @${esc(comment.author || 'Anonymous')} profile">
-                  <span>${comment.authorUsername ? '@' : ''}${esc(comment.author || 'Anonymous')}</span>
-                  ${commentIsDev ? `<span class="dev-badge">⚡ Developer</span>` : ''}
-                </span>
-                <span class="comment-time">${cTime}</span>
-              </div>
-              <div class="comment-text">${esc(comment.text)}</div>
-            </div>
-          </div>
+          ${!item.read ? `<span class="activity-unread-dot" aria-label="Unread"></span>` : ''}
         `;
-        feed.appendChild(card);
+        listWrap.appendChild(card);
+      });
+      frag.appendChild(listWrap);
+      feed.replaceChildren(frag);
+      scheduleFramerCardStagger(listWrap, {
+        selector: '.activity-card',
+        viewKey: `activity|${activeActivityTab}|${qLower}`,
+        staggerStep: 0.036,
+        startDelay: 0.01,
+        yOffset: 12,
+        fromScale: 0.985
       });
       return;
     }
@@ -16767,11 +18082,17 @@
       feed.dataset.feedSignature = '';
 
       const chQuery = (channelDirectorySearch || qLower || '').trim().toLowerCase();
-      const matchingChannels = (publicChannelsList || []).filter(ch => {
-        if (!chQuery) return true;
-        return `${ch.name} ${ch.slug} ${ch.tagline} ${ch.description}`.toLowerCase().includes(chQuery);
-      });
+      const matchingChannels = getFilteredSortedChannels(chQuery);
       feedCount.textContent = `${matchingChannels.length} public channel${matchingChannels.length !== 1 ? 's' : ''}`;
+
+      const categories = [
+        { key: 'all', label: 'All' },
+        { key: 'gaming', label: '🎮 Gaming' },
+        { key: 'cinema', label: '🎬 Cinema' },
+        { key: 'ai', label: '🤖 AI & Tech' },
+        { key: 'science', label: '🔬 Science' },
+        { key: 'community', label: '💬 Community' }
+      ];
 
       const wrap = document.createElement('div');
       wrap.innerHTML = `
@@ -16783,15 +18104,28 @@
           </div>
           <button type="button" class="btn-create-channel-primary" onclick="openCreateChannelModal()">+ Create Channel</button>
         </div>
-        <div class="channels-dir-toolbar">
-          <input
-            type="text"
-            id="channelDirSearchInput"
-            class="channels-dir-search"
-            placeholder="Search public channels (e.g. gaming, cinema, ai-builders)…"
-            value="${esc(channelDirectorySearch)}"
-            oninput="handleChannelDirSearch(this.value)"
-          />
+        <div class="channels-dir-toolbar" style="display:flex; flex-direction:column; gap:0.55rem;">
+          <div class="channels-dir-search-wrap">
+            <input
+              type="text"
+              id="channelDirSearchInput"
+              class="channels-dir-search"
+              placeholder="Search public channels (e.g. gaming, cinema, ai-builders)…"
+              value="${esc(channelDirectorySearch)}"
+              oninput="handleChannelDirSearch(this.value)"
+            />
+            <button type="button" id="channelDirClearBtn" class="channels-dir-clear-btn" style="display:${channelDirectorySearch ? 'inline-flex' : 'none'};" onclick="clearChannelDirSearch()" aria-label="Clear search">✕</button>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+            <div class="social-seg-group" role="tablist" aria-label="Sort Channels">
+              <button type="button" class="social-seg-btn ${channelDirectorySort === 'trending' ? 'active' : ''}" onclick="setChannelDirSort('trending')">▲ Trending</button>
+              <button type="button" class="social-seg-btn ${channelDirectorySort === 'popular' ? 'active' : ''}" onclick="setChannelDirSort('popular')">Popular</button>
+              <button type="button" class="social-seg-btn ${channelDirectorySort === 'new' ? 'active' : ''}" onclick="setChannelDirSort('new')">New</button>
+            </div>
+          </div>
+          <div class="channels-cat-row" role="tablist" aria-label="Channel Categories">
+            ${categories.map(c => `<button type="button" class="channels-cat-chip ${channelDirectoryCategory === c.key ? 'active' : ''}" onclick="setChannelDirCategory('${c.key}')">${c.label}</button>`).join('')}
+          </div>
         </div>
       `;
 
@@ -16804,7 +18138,7 @@
       feed.replaceChildren(wrap);
       scheduleFramerCardStagger(grid, {
         selector: '.channel-dir-card',
-        viewKey: `channels|${dirQ}`,
+        viewKey: `channels|${channelDirectorySort}|${channelDirectoryCategory}|${chQuery}`,
         staggerStep: 0.048,
         startDelay: 0.015,
         yOffset: 18,
@@ -16837,7 +18171,7 @@
         return getPostTimestampMs(b) - getPostTimestampMs(a);
       });
 
-      const mediaPosts = channelPosts.filter(p => Boolean(p.imageUrl));
+      const mediaPosts = channelPosts.filter(p => Boolean(p.imageUrl || (Array.isArray(postGalleriesMap[p.id]) && postGalleriesMap[p.id].length > 0)));
       feedCount.textContent = `${channelPosts.length} post${channelPosts.length !== 1 ? 's' : ''} · ${Number(ch.memberCount || 0).toLocaleString()} followers`;
 
       const frag = document.createDocumentFragment();
@@ -17342,6 +18676,13 @@
       const cLikedByMe = cLikes.includes(actorKey);
       const children = childrenByParent.get(c.docId) || [];
       const cappedDepth = Math.min(depth, 4);
+      const isCollapsed = collapsedCommentIdsSet.has(c.docId);
+
+      function countSubtreeReplies(cid) {
+        const kids = childrenByParent.get(cid) || [];
+        return kids.reduce((acc, k) => acc + 1 + countSubtreeReplies(k.docId), 0);
+      }
+      const subtreeCount = children.length > 0 ? countSubtreeReplies(c.docId) : 0;
 
       const childrenHTML = children.length > 0
         ? `<div class="comment-children depth-${Math.min(depth + 1, 4)}">
@@ -17350,7 +18691,7 @@
         : '';
 
       return `
-        <div class="comment-thread-node" data-depth="${cappedDepth}">
+        <div class="comment-thread-node ${isCollapsed ? 'is-collapsed' : ''}" data-depth="${cappedDepth}">
           <div class="comment-item ${commentIsDev ? 'comment-developer' : ''} ${depth > 0 ? 'is-nested-reply' : ''}" data-comment-id="${esc(c.docId)}" data-post-id="${esc(post.id)}" data-comment-author="${esc(c.author || 'Anonymous')}">
             <span class="clickable-profile" onclick="openUserProfileModal('${esc(c.author || 'Anonymous')}', '${esc(c.authorUsername || '')}', event)" title="View @${esc(c.author || 'Anonymous')} profile">
               ${renderAvatarHTML(c.author || 'Anonymous', cAvatar, 'avatar-sm', commentIsDev)}
@@ -17363,12 +18704,13 @@
                   ${depth > 0 && replyToName ? `<span class="comment-reply-to-badge">↳ @${esc(replyToName)}</span>` : ''}
                   ${depth > 0 ? `<span class="comment-depth-pill">L${depth}</span>` : ''}
                 </span>
-                <span>
+                <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+                  ${children.length > 0 ? `<button type="button" class="btn-thread-collapse" onclick="toggleCollapseCommentThread('${esc(c.docId)}', '${esc(post.id)}', event)" title="${isCollapsed ? 'Expand replies' : 'Collapse replies'}">${isCollapsed ? `+ ${subtreeCount}` : '−'}</button>` : ''}
                   <span class="comment-time">${cTime}</span>
                   ${canDelComment ? `<button class="btn-comment-del" onclick="deleteComment('${post.id}', '${esc(c.docId)}')" title="Delete comment">✕</button>` : ''}
                 </span>
               </div>
-              <div class="comment-text">${esc(c.text)}</div>
+              <div class="comment-text">${formatRichTextWithMentions(c.text)}</div>
               <div class="comment-actions-row">
                 <button type="button" class="btn-comment-action ${cLikedByMe ? 'liked' : ''}" id="clike-btn-${esc(c.docId)}" onclick="toggleCommentLike('${esc(c.docId)}', '${esc(post.id)}')" title="Like reply (or double-tap)">
                   <span>${cLikedByMe ? '♥' : '♡'}</span>
@@ -17441,6 +18783,38 @@
         commentsWrap.innerHTML = nextCommentsHTML;
       }
     }
+
+    const pollWrap = document.getElementById(`poll-wrap-${post.id}`);
+    if (pollWrap && postPollsMap[post.id]) {
+      pollWrap.innerHTML = buildPollCardInnerHTML(post.id, postPollsMap[post.id]);
+    }
+  }
+
+  function buildPollCardInnerHTML(postId, poll) {
+    if (!poll || !Array.isArray(poll.options) || poll.options.length < 2) return '';
+    const totalVotes = Number(poll.totalVotes) || poll.options.reduce((a, o) => a + (Number(o.count) || 0), 0);
+    const expired = Boolean(poll.expiresAt && Date.now() > Number(poll.expiresAt));
+    const userVoted = poll.userVoteOptionId || null;
+    const showBars = Boolean(userVoted || expired || totalVotes > 0);
+    const expiryLabel = poll.expiresAt
+      ? (expired ? 'Closed' : `Ends ${formatTime(new Date(Number(poll.expiresAt)))}`)
+      : 'Open poll';
+    return `
+      ${poll.question ? `<div class="pf-poll-question">📊 ${esc(poll.question)}</div>` : ''}
+      ${poll.options.map(opt => {
+        const count = Number(opt.count) || 0;
+        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+        const isVoted = userVoted === opt.id;
+        return `
+          <button type="button" class="pf-poll-option ${isVoted ? 'voted' : ''}" onclick="voteOnPostPoll('${esc(postId)}', '${esc(opt.id)}', event)">
+            ${showBars ? `<span class="pf-poll-bar" style="width:${pct}%;"></span>` : ''}
+            <span class="pf-poll-opt-label">${isVoted ? '✓ ' : ''}${esc(opt.text)}</span>
+            ${showBars ? `<span class="pf-poll-opt-pct">${pct}%</span>` : ''}
+          </button>
+        `;
+      }).join('')}
+      <div class="pf-poll-meta">${totalVotes.toLocaleString()} vote${totalVotes !== 1 ? 's' : ''} · ${esc(expiryLabel)}</div>
+    `;
   }
 
   function splitAiNewsIntroAndFull(bodyText) {
@@ -17508,7 +18882,12 @@
       + (pinned ? ' card-pinned' : '')
       + (isAiNewsCard ? ' card-ai-news' : '');
 
-    const cardSig = `${post.id}|${post.editedAt || ''}|${(post.body || '').length}|${(post.title || '').length}|${(post.imageUrl || '').length}|${pinned ? 1 : 0}|${viewerIsDev ? 1 : 0}|${currentUser ? currentUser.usernameLower : 'guest'}|${isLiked ? 1 : 0}:${likes.length}|${voteState.score}:${voteState.userVote}|${postChannelSlug}|${isFollowingAuthor ? 1 : 0}|${isStarred ? 1 : 0}|${comments.length}:${commentLikesCount}|${isCommentsOpen ? 1 : 0}|${isExpanded ? 1 : 0}|${isConfirmingDelete ? 1 : 0}|${reportCount}|${liveAvatar.length}|${activeViewMode === 'starred' ? 1 : 0}`;
+    const postPoll = postPollsMap[post.id] || null;
+    const postGallery = Array.isArray(postGalleriesMap[post.id]) ? postGalleriesMap[post.id] : [];
+    const postPreview = postLinkPreviewsMap[post.id] || null;
+    const pollSig = postPoll ? `${postPoll.totalVotes || 0}:${postPoll.userVoteOptionId || ''}` : '';
+
+    const cardSig = `${post.id}|${post.editedAt || ''}|${(post.body || '').length}|${(post.title || '').length}|${(post.imageUrl || '').length}|${postGallery.length}|${postPreview ? 1 : 0}|${pollSig}|${pinned ? 1 : 0}|${viewerIsDev ? 1 : 0}|${currentUser ? currentUser.usernameLower : 'guest'}|${isLiked ? 1 : 0}:${likes.length}|${voteState.score}:${voteState.userVote}|${postChannelSlug}|${isFollowingAuthor ? 1 : 0}|${isStarred ? 1 : 0}|${comments.length}:${commentLikesCount}|${isCommentsOpen ? 1 : 0}|${isExpanded ? 1 : 0}|${isConfirmingDelete ? 1 : 0}|${reportCount}|${liveAvatar.length}|${activeViewMode === 'starred' ? 1 : 0}`;
 
     const cached = cardDomCache.get(post.id);
     if (cached && cached.sig === cardSig && cached.el && (!cached.el.parentElement || cached.el.parentElement.id === 'feed')) {
@@ -17581,8 +18960,27 @@
     }
 
     let mediaHTML = '';
-    if (hasImage) {
-      const safeSrc = esc(post.imageUrl);
+    const effectivePhotos = (!isAiNewsCard && postGallery.length > 0)
+      ? postGallery
+      : (hasImage ? [post.imageUrl] : []);
+    if (effectivePhotos.length >= 2) {
+      mediaHTML = `
+        <div class="ig-carousel" id="media-${post.id}">
+          <div class="ig-carousel-track" id="carousel-track-${post.id}" onscroll="updateCarouselIndicators(this, '${esc(post.id)}')">
+            ${effectivePhotos.map((src, idx) => {
+              const safeSrc = esc(src);
+              return `<div class="ig-carousel-slide"><img src="${safeSrc}" alt="${esc(post.title || 'Flow photo')} (${idx + 1}/${effectivePhotos.length})" loading="lazy" decoding="async" referrerpolicy="no-referrer" onclick="openLightbox('${safeSrc}')" onerror="this.parentElement.style.display='none'" /></div>`;
+            }).join('')}
+          </div>
+          <span class="ig-carousel-counter" id="carousel-counter-${post.id}">1/${effectivePhotos.length}</span>
+          <button type="button" class="ig-carousel-arrow prev" onclick="slideCardCarousel('${esc(post.id)}', -1, event)" aria-label="Previous photo">‹</button>
+          <button type="button" class="ig-carousel-arrow next" onclick="slideCardCarousel('${esc(post.id)}', 1, event)" aria-label="Next photo">›</button>
+          <div class="ig-carousel-dots" id="carousel-dots-${post.id}">
+            ${effectivePhotos.map((_, idx) => `<span class="ig-carousel-dot ${idx === 0 ? 'active' : ''}"></span>`).join('')}
+          </div>
+        </div>`;
+    } else if (effectivePhotos.length === 1) {
+      const safeSrc = esc(effectivePhotos[0]);
       mediaHTML = `
         <div class="card-media ig-showcase" id="media-${post.id}">
           <img src="${safeSrc}" alt="${esc(post.title || 'Flow photo attachment')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onclick="openLightbox('${safeSrc}')" onerror="this.parentElement.style.display='none'" />
@@ -17590,7 +18988,22 @@
     }
 
     let linkHTML = '';
-    if (hasLink) {
+    if (!isAiNewsCard && postPreview && postPreview.url) {
+      const safeUrl = esc(postPreview.url);
+      const safeImg = postPreview.image ? esc(postPreview.image) : '';
+      const safeSite = esc(postPreview.siteName || postPreview.domain || formatHostname(postPreview.url));
+      const safeTitle = esc(post.linkTitle || postPreview.title || postPreview.url);
+      const safeDesc = esc(postPreview.description || '');
+      linkHTML = `
+        <a class="pf-link-preview" href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="recordUserNewsInteraction(findPostAnywhere('${esc(post.id)}'), 'read')">
+          ${safeImg ? `<img class="pf-link-preview-img" src="${safeImg}" alt="${safeTitle}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'" />` : ''}
+          <div class="pf-link-preview-body">
+            <div class="pf-link-preview-site">🔗 ${safeSite}</div>
+            <div class="pf-link-preview-title">${safeTitle}</div>
+            ${safeDesc ? `<div class="pf-link-preview-desc">${safeDesc}</div>` : ''}
+          </div>
+        </a>`;
+    } else if (hasLink) {
       const safeUrl = esc(post.linkUrl);
       const sourceLabel = post.sourceName ? `${post.sourceName} — ` : '';
       const displayTitle = esc(isAiNewsCard ? `Reference Link: ${sourceLabel}${post.linkTitle || post.title || post.linkUrl}` : (post.linkTitle || post.linkUrl));
@@ -17604,6 +19017,10 @@
           <span class="card-link-arrow">${isAiNewsCard ? 'Ref ↗' : 'Open ↗'}</span>
         </a>`;
     }
+
+    const pollHTML = postPoll
+      ? `<div class="pf-poll-card" id="poll-wrap-${post.id}">${buildPollCardInnerHTML(post.id, postPoll)}</div>`
+      : '';
 
     const attachmentCornerHTML = '';
 
@@ -17624,7 +19041,7 @@
                <div class="card-body" id="body-${post.id}" style="margin-bottom:0; line-height:1.72; white-space:pre-line;">${esc(isExpanded ? aiSplit.full : aiSplit.intro)}</div>
                ${aiSplit.hasMore ? `<button type="button" class="btn-ai-readmore" id="ai-readmore-btn-${post.id}" onclick="toggleExpand('${post.id}', this)"><span>${isExpanded ? 'Show concise view ↑' : 'Read complete analysis ↓'}</span></button>` : ''}
              </div>`
-          : `<div class="card-body ${(isLong && !isExpanded) ? 'collapsed' : ''}" id="body-${post.id}">${esc(displayBody)}</div>`)
+          : `<div class="card-body ${(isLong && !isExpanded) ? 'collapsed' : ''}" id="body-${post.id}">${formatRichTextWithMentions(displayBody)}</div>`)
       : '';
 
     div.innerHTML = `
@@ -17685,6 +19102,7 @@
       ${newsHeroBannerHTML}
       ${bodySectionHTML}
       ${mediaHTML}
+      ${pollHTML}
       ${linkHTML}
 
       <div class="card-footer">
@@ -19056,18 +20474,18 @@
     );
     const isWebView = window.isRunningInNativeApp() || /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || '');
 
-    // Direct URL targeting the latest v1.0.6 APK
+    // Direct URL targeting the latest v1.0.7 APK
     const directApkUrl = isInsideBundledApk
-      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`
-      : `/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`;
+      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`
+      : `/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`;
 
     if (isWebView || isInsideBundledApk) {
-      showToast('Starting Paper-Flow.apk (v1.0.6) download…');
+      showToast('Starting Paper-Flow.apk (v1.0.7) download…');
       window.location.href = directApkUrl;
       return false;
     }
 
-    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.6) ↓';
+    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.7) ↓';
     if (btnEl) {
       btnEl.textContent = 'Downloading APK…';
       btnEl.style.pointerEvents = 'none';
@@ -19076,12 +20494,12 @@
 
     // Try same-origin paths first (serves the freshly built APK directly), then Cloud Run & live web fallbacks
     const candidateUrls = [
-      `/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`,
-      `/download/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`,
-      `/api/download-apk?v=1.0.6&t=${Date.now()}`,
-      `/public/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`,
-      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`,
-      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.6&t=${Date.now()}`
+      `/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
+      `/download/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
+      `/api/download-apk?v=1.0.7&t=${Date.now()}`,
+      `/public/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
+      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
+      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`
     ];
 
     try {
@@ -19128,7 +20546,7 @@
         }, 60000);
 
         if (btnEl) btnEl.textContent = '✓ APK Downloaded!';
-        showToast('Updated Paper-Flow.apk (v1.0.6) downloaded! Tap the file to install.');
+        showToast('Updated Paper-Flow.apk (v1.0.7) downloaded! Tap the file to install.');
         setTimeout(() => {
           if (btnEl) btnEl.textContent = origText;
         }, 3500);
@@ -19321,7 +20739,7 @@
         if (apkSection) apkSection.style.display = 'none';
 
         try {
-          const BUNDLED_APK_VERSION_CODE = 5; // v1.0.6
+          const BUNDLED_APK_VERSION_CODE = 6; // v1.0.7
           const bridgeVersionCode = (window.PaperFlowAndroid && typeof window.PaperFlowAndroid.getAppVersionCode === 'function')
             ? window.PaperFlowAndroid.getAppVersionCode()
             : 2;

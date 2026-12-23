@@ -1482,7 +1482,7 @@ def build_apk():
 
     manifest_file = os.path.join(work_dir, 'AndroidManifest.xml')
     if os.path.exists(manifest_file):
-        patch_binary_manifest(manifest_file, version_code=5, version_name='1.0.6')
+        patch_binary_manifest(manifest_file, version_code=6, version_name='1.0.7')
 
     dex_file = os.path.join(work_dir, 'classes.dex')
     if os.path.exists(dex_file):

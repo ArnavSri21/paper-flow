@@ -3489,13 +3489,13 @@ app.get('/api/sudoku-info', (req, res) => {
 
 app.get('/api/app-version', (req, res) => {
   res.json({
-    latestVersionCode: 5,
-    latestVersionName: '1.0.6',
+    latestVersionCode: 6,
+    latestVersionName: '1.0.7',
     tag: 'Updated',
-    apkUrl: '/Paper-Flow.apk?v=1.0.6',
-    liveApkUrl: 'https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.0.6',
-    title: 'Paper Flow v1.0.6 (Updated)',
-    releaseNotes: 'Exact 1:1 parity with the website: Public Followable Channels (c/), Instagram × Reddit UI with Upvote/Downvote & Media Gallery, Balanced & Personalized News, Offline Starred Flows, and Native Image Share.'
+    apkUrl: '/Paper-Flow.apk?v=1.0.7',
+    liveApkUrl: 'https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.0.7',
+    title: 'Paper Flow v1.0.7 (Updated)',
+    releaseNotes: 'Refined mobile UI & navigation, sign-in required to post/create channels, collapsible nested threads & @mentions, interactive polls, multi-photo carousels, rich link previews, Activity inbox, and trending channel ranking.'
   });
 });
 
@@ -4074,7 +4074,11 @@ function createDefaultChannelsDb() {
     userFollows: {},       // followerKey -> [targetUsernameLower, ...]
     postVotes: {},         // postId -> { up: [actorKey], down: [actorKey] }
     postChannels: {},      // postId -> channelSlug
-    channelPosts: []       // mirrored user posts published to channels (survives Firestore quota limits)
+    channelPosts: [],      // mirrored user posts published to channels (survives Firestore quota limits)
+    postPolls: {},         // postId -> { question, options: [{ id, text, votes: [actorKey] }], expiresAt }
+    postGalleries: {},     // postId -> [imageUrl, ...] (up to 4 photos)
+    postLinkPreviews: {},  // postId -> { url, title, description, image, siteName, domain }
+    activities: []         // [{ id, type, targetUser, actor, actorUsername, channelSlug, postId, text, createdAt, read }]
   };
 }
 
@@ -4088,7 +4092,6 @@ function loadPublicChannelsDb() {
         (Array.isArray(parsed.channels) ? parsed.channels : []).forEach((ch) => {
           if (ch && ch.slug) existingMap.set(String(ch.slug).toLowerCase(), ch);
         });
-        // Ensure all flagship default channels exist
         for (const def of DEFAULT_PUBLIC_CHANNELS) {
           if (!existingMap.has(def.slug)) {
             existingMap.set(def.slug, { ...def, followers: [], rules: [...def.rules] });
@@ -4099,6 +4102,10 @@ function loadPublicChannelsDb() {
         db.postVotes = (parsed.postVotes && typeof parsed.postVotes === 'object') ? parsed.postVotes : {};
         db.postChannels = (parsed.postChannels && typeof parsed.postChannels === 'object') ? parsed.postChannels : {};
         db.channelPosts = Array.isArray(parsed.channelPosts) ? parsed.channelPosts.slice(0, 200) : [];
+        db.postPolls = (parsed.postPolls && typeof parsed.postPolls === 'object') ? parsed.postPolls : {};
+        db.postGalleries = (parsed.postGalleries && typeof parsed.postGalleries === 'object') ? parsed.postGalleries : {};
+        db.postLinkPreviews = (parsed.postLinkPreviews && typeof parsed.postLinkPreviews === 'object') ? parsed.postLinkPreviews : {};
+        db.activities = Array.isArray(parsed.activities) ? parsed.activities.slice(0, 500) : [];
         return db;
       }
     }
@@ -4134,12 +4141,101 @@ function normalizeSocialActorKey(raw) {
     .slice(0, 64);
 }
 
+function isValidAuthenticatedUsername(raw) {
+  const clean = String(raw || '').trim().toLowerCase().replace(/^@/, '');
+  if (!clean || clean.length < 2 || clean.length > 32) return false;
+  if (['anonymous', 'community', 'guest', 'anon', 'null', 'undefined'].includes(clean)) return false;
+  return /^[a-z0-9_.-]+$/.test(clean);
+}
+
+function normalizePollPayload(rawPoll, actorKey) {
+  if (!rawPoll || !Array.isArray(rawPoll.options)) return null;
+  const options = rawPoll.options
+    .map((o, idx) => {
+      const text = String(typeof o === 'string' ? o : (o?.text || '')).trim().slice(0, 80);
+      if (!text) return null;
+      const votes = Array.isArray(o?.votes) ? Array.from(new Set(o.votes.map(normalizeSocialActorKey).filter(Boolean))).slice(0, 500) : [];
+      return { id: String(o?.id || `opt_${idx}`).slice(0, 24), text, votes };
+    })
+    .filter(Boolean)
+    .slice(0, 4);
+  if (options.length < 2) return null;
+  const question = String(rawPoll.question || '').trim().slice(0, 140);
+  const expiresAt = rawPoll.expiresAt ? Number(rawPoll.expiresAt) : null;
+  const totalVotes = options.reduce((acc, o) => acc + o.votes.length, 0);
+  const votedOpt = actorKey ? options.find((o) => o.votes.includes(actorKey)) : null;
+  return {
+    question,
+    expiresAt: (expiresAt && Number.isFinite(expiresAt)) ? expiresAt : null,
+    totalVotes,
+    userVoteOptionId: votedOpt ? votedOpt.id : null,
+    options: options.map((o) => ({
+      id: o.id,
+      text: o.text,
+      count: o.votes.length,
+      pct: totalVotes > 0 ? Math.round((o.votes.length / totalVotes) * 100) : 0,
+      votedByMe: Boolean(actorKey && o.votes.includes(actorKey))
+    }))
+  };
+}
+
+function recordSocialActivity({ type, targetUser, actor, actorUsername, channelSlug, postId, text }) {
+  const target = String(targetUser || '').trim().toLowerCase().replace(/^@/, '');
+  const cleanActorUser = String(actorUsername || '').trim().toLowerCase().replace(/^@/, '');
+  if (!target || target.length < 2 || ['anonymous', 'community', 'guest'].includes(target)) return null;
+  if (cleanActorUser && cleanActorUser === target) return null;
+  if (!Array.isArray(publicChannelsDb.activities)) publicChannelsDb.activities = [];
+  const act = {
+    id: `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    type: String(type || 'reply').slice(0, 24),
+    targetUser: target,
+    actor: String(actor || cleanActorUser || 'Someone').slice(0, 32),
+    actorUsername: cleanActorUser.slice(0, 32),
+    channelSlug: channelSlug ? normalizeChannelSlug(channelSlug) : '',
+    postId: postId ? String(postId).slice(0, 128) : '',
+    text: String(text || '').slice(0, 180),
+    createdAt: Date.now(),
+    read: false
+  };
+  // Dedupe rapid duplicate follow/upvote activities within 10 min
+  if (act.type === 'follow_user' || act.type === 'follow_channel' || act.type === 'upvote') {
+    const recentDup = publicChannelsDb.activities.find(
+      (a) => a && a.type === act.type && a.targetUser === act.targetUser && a.actorUsername === act.actorUsername && a.postId === act.postId && a.channelSlug === act.channelSlug && (Date.now() - Number(a.createdAt || 0)) < 10 * 60 * 1000
+    );
+    if (recentDup) return recentDup;
+  }
+  publicChannelsDb.activities.unshift(act);
+  if (publicChannelsDb.activities.length > 500) {
+    publicChannelsDb.activities = publicChannelsDb.activities.slice(0, 500);
+  }
+  return act;
+}
+
 function buildChannelsResponsePayload(actorKey) {
   const cleanActor = normalizeSocialActorKey(actorKey);
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const postStatsByChannel = {};
+  (publicChannelsDb.channelPosts || []).forEach((cp) => {
+    if (!cp || !cp.channelSlug) return;
+    const s = normalizeChannelSlug(cp.channelSlug);
+    if (!postStatsByChannel[s]) postStatsByChannel[s] = { count: 0, recent: 0, votes: 0 };
+    postStatsByChannel[s].count += 1;
+    if (Number(cp.ts || cp.createdAt || 0) >= sevenDaysAgo) postStatsByChannel[s].recent += 1;
+    const vr = publicChannelsDb.postVotes?.[cp.id];
+    if (vr) {
+      const up = Array.isArray(vr.up) ? vr.up.length : 0;
+      const dn = Array.isArray(vr.down) ? vr.down.length : 0;
+      postStatsByChannel[s].votes += Math.max(0, up - dn);
+    }
+  });
+
   const channels = (publicChannelsDb.channels || []).map((ch) => {
     const followersArr = Array.isArray(ch.followers) ? ch.followers : [];
     const isFollowing = Boolean(cleanActor && followersArr.includes(cleanActor));
     const memberCount = (Number(ch.seedFollowerBase) || 0) + followersArr.length;
+    const ps = postStatsByChannel[ch.slug] || { count: 0, recent: 0, votes: 0 };
+    const ageDays = Math.max(1, (Date.now() - Number(ch.createdAt || Date.now())) / (24 * 60 * 60 * 1000));
+    const trendingScore = Math.round((ps.recent * 18 + ps.votes * 10 + followersArr.length * 14 + Math.min(memberCount, 500) * 0.35 + (ch.verified ? 12 : 0)) / Math.pow(ageDays, 0.08));
     return {
       slug: ch.slug,
       name: ch.name,
@@ -4154,13 +4250,15 @@ function buildChannelsResponsePayload(actorKey) {
       creatorUsername: ch.creatorUsername || 'marvelist',
       verified: Boolean(ch.verified),
       memberCount,
+      postCount: ps.count,
+      recentPostCount: ps.recent,
+      trendingScore,
       isFollowing,
       rules: Array.isArray(ch.rules) ? ch.rules : [],
       createdAt: ch.createdAt || Date.now()
     };
   });
 
-  // Compute creator follower counts and which creators this actor follows
   const creatorFollowerCounts = {};
   Object.values(publicChannelsDb.userFollows || {}).forEach((list) => {
     if (!Array.isArray(list)) return;
@@ -4173,7 +4271,6 @@ function buildChannelsResponsePayload(actorKey) {
     ? publicChannelsDb.userFollows[cleanActor]
     : [];
 
-  // Compact vote summary map for all voted posts
   const postVotesSummary = {};
   Object.entries(publicChannelsDb.postVotes || {}).forEach(([postId, rec]) => {
     const up = Array.isArray(rec?.up) ? rec.up : [];
@@ -4189,6 +4286,12 @@ function buildChannelsResponsePayload(actorKey) {
     };
   });
 
+  const postPollsSummary = {};
+  Object.entries(publicChannelsDb.postPolls || {}).forEach(([postId, pollRec]) => {
+    const summary = normalizePollPayload(pollRec, cleanActor);
+    if (summary) postPollsSummary[postId] = summary;
+  });
+
   return {
     ok: true,
     channels,
@@ -4196,6 +4299,9 @@ function buildChannelsResponsePayload(actorKey) {
     creatorFollowerCounts,
     postVotes: postVotesSummary,
     postChannels: publicChannelsDb.postChannels || {},
+    postPolls: postPollsSummary,
+    postGalleries: publicChannelsDb.postGalleries || {},
+    postLinkPreviews: publicChannelsDb.postLinkPreviews || {},
     channelPosts: (publicChannelsDb.channelPosts || []).slice(0, 120)
   };
 }
@@ -4211,8 +4317,11 @@ app.post('/api/channels', express.json({ limit: '2mb' }), (req, res) => {
   const rawName = String(body.name || '').trim().slice(0, 48);
   const slug = normalizeChannelSlug(body.slug || rawName);
   const actorKey = normalizeSocialActorKey(body.actorKey || body.creatorUsername || '');
-  const creatorUsername = String(body.creatorUsername || 'anonymous').trim().toLowerCase().replace(/^@/, '').slice(0, 28) || 'anonymous';
+  const creatorUsername = String(body.creatorUsername || '').trim().toLowerCase().replace(/^@/, '').slice(0, 28);
 
+  if (!isValidAuthenticatedUsername(creatorUsername)) {
+    return res.status(401).json({ ok: false, error: 'Please sign in with your account to create a public channel.' });
+  }
   if (!rawName || rawName.length < 2) {
     return res.status(400).json({ ok: false, error: 'Channel name must be at least 2 characters.' });
   }
@@ -4291,6 +4400,17 @@ app.post('/api/channels/:slug/follow', express.json(), (req, res) => {
   } else {
     ch.followers.push(actorKey);
     isFollowing = true;
+    const actorUser = actorKey.replace(/^user[_:]/, '');
+    if (isValidAuthenticatedUsername(actorUser) && ch.creatorUsername) {
+      recordSocialActivity({
+        type: 'follow_channel',
+        targetUser: ch.creatorUsername,
+        actor: actorUser,
+        actorUsername: actorUser,
+        channelSlug: ch.slug,
+        text: `followed your channel c/${ch.slug}`
+      });
+    }
   }
   savePublicChannelsDb();
   res.json({
@@ -4319,6 +4439,16 @@ app.post('/api/users/:username/follow', express.json(), (req, res) => {
   } else {
     list.push(target);
     isFollowing = true;
+    const actorUser = actorKey.replace(/^user[_:]/, '');
+    if (isValidAuthenticatedUsername(actorUser)) {
+      recordSocialActivity({
+        type: 'follow_user',
+        targetUser: target,
+        actor: actorUser,
+        actorUsername: actorUser,
+        text: 'started following you'
+      });
+    }
   }
   publicChannelsDb.userFollows[actorKey] = list;
   savePublicChannelsDb();
@@ -4352,6 +4482,24 @@ app.post('/api/posts/:postId/vote', express.json(), (req, res) => {
   if (direction === 1) rec.up.push(actorKey);
   if (direction === -1) rec.down.push(actorKey);
   publicChannelsDb.postVotes[postId] = rec;
+
+  // Record upvote notification for known post author
+  if (direction === 1) {
+    const actorUser = actorKey.replace(/^user[_:]/, '');
+    const postObj = (publicChannelsDb.channelPosts || []).find((p) => p && p.id === postId)
+      || (cachedPublicBoardPosts || []).find((p) => p && p.id === postId);
+    if (postObj && postObj.authorUsername && isValidAuthenticatedUsername(actorUser)) {
+      recordSocialActivity({
+        type: 'upvote',
+        targetUser: postObj.authorUsername,
+        actor: actorUser,
+        actorUsername: actorUser,
+        channelSlug: postObj.channelSlug || '',
+        postId,
+        text: `upvoted "${String(postObj.title || postObj.body || 'your flow').slice(0, 60)}"`
+      });
+    }
+  }
   savePublicChannelsDb();
 
   res.json({
@@ -4364,16 +4512,52 @@ app.post('/api/posts/:postId/vote', express.json(), (req, res) => {
   });
 });
 
-app.post('/api/channels/:slug/posts', express.json({ limit: '2mb' }), (req, res) => {
+app.post('/api/channels/:slug/posts', express.json({ limit: '4mb' }), (req, res) => {
   const slug = normalizeChannelSlug(req.params.slug);
   const post = req.body?.post;
   if (!slug || !post || !post.id) {
     return res.status(400).json({ ok: false, error: 'Invalid channel post payload.' });
   }
+  if (!isValidAuthenticatedUsername(post.authorUsername)) {
+    return res.status(401).json({ ok: false, error: 'Please sign in with your account to post in public channels.' });
+  }
   if (!publicChannelsDb.postChannels || typeof publicChannelsDb.postChannels !== 'object') {
     publicChannelsDb.postChannels = {};
   }
   publicChannelsDb.postChannels[post.id] = slug;
+  const cleanGallery = Array.isArray(post.gallery)
+    ? post.gallery.map((u) => String(u || '').trim()).filter((u) => u && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('data:image/'))).slice(0, 4).map((u) => u.slice(0, 750000))
+    : [];
+  if (cleanGallery.length > 0) {
+    if (!publicChannelsDb.postGalleries) publicChannelsDb.postGalleries = {};
+    publicChannelsDb.postGalleries[String(post.id).slice(0, 128)] = cleanGallery;
+  }
+  if (post.linkPreview && typeof post.linkPreview === 'object' && post.linkPreview.url) {
+    if (!publicChannelsDb.postLinkPreviews) publicChannelsDb.postLinkPreviews = {};
+    publicChannelsDb.postLinkPreviews[String(post.id).slice(0, 128)] = {
+      url: String(post.linkPreview.url).slice(0, 500),
+      title: String(post.linkPreview.title || '').slice(0, 140),
+      description: String(post.linkPreview.description || '').slice(0, 220),
+      image: String(post.linkPreview.image || '').slice(0, 600),
+      siteName: String(post.linkPreview.siteName || '').slice(0, 60),
+      domain: String(post.linkPreview.domain || '').slice(0, 80)
+    };
+  }
+  if (post.poll && Array.isArray(post.poll.options) && post.poll.options.length >= 2) {
+    if (!publicChannelsDb.postPolls) publicChannelsDb.postPolls = {};
+    const pid = String(post.id).slice(0, 128);
+    if (!publicChannelsDb.postPolls[pid]) {
+      publicChannelsDb.postPolls[pid] = {
+        question: String(post.poll.question || '').trim().slice(0, 140),
+        expiresAt: post.poll.expiresAt ? Number(post.poll.expiresAt) : null,
+        options: post.poll.options.slice(0, 4).map((o, idx) => ({
+          id: String(o?.id || `opt_${idx}`).slice(0, 24),
+          text: String(typeof o === 'string' ? o : (o?.text || '')).trim().slice(0, 80),
+          votes: []
+        })).filter((o) => o.text)
+      };
+    }
+  }
   const cleanPost = {
     id: String(post.id).slice(0, 128),
     title: post.title ? String(post.title).slice(0, 120) : null,
@@ -4382,14 +4566,17 @@ app.post('/api/channels/:slug/posts', express.json({ limit: '2mb' }), (req, res)
     tag: String(post.tag || 'other').slice(0, 24),
     customCategory: post.customCategory ? String(post.customCategory).slice(0, 24) : null,
     channelSlug: slug,
-    alias: String(post.alias || 'Anonymous').slice(0, 30),
-    authorUsername: post.authorUsername ? String(post.authorUsername).toLowerCase().slice(0, 32) : '',
+    alias: String(post.alias || post.authorUsername).slice(0, 30),
+    authorUsername: String(post.authorUsername).trim().toLowerCase().replace(/^@/, '').slice(0, 32),
     authorAvatar: post.authorAvatar ? String(post.authorAvatar).slice(0, 600000) : '',
     authorBio: post.authorBio ? String(post.authorBio).slice(0, 300) : '',
     ownerToken: String(post.ownerToken || '').slice(0, 80),
-    imageUrl: post.imageUrl ? String(post.imageUrl).slice(0, 800000) : null,
+    imageUrl: post.imageUrl ? String(post.imageUrl).slice(0, 800000) : (cleanGallery[0] || null),
+    gallery: cleanGallery.length > 0 ? cleanGallery : null,
     linkUrl: post.linkUrl ? String(post.linkUrl).slice(0, 500) : null,
     linkTitle: post.linkTitle ? String(post.linkTitle).slice(0, 100) : null,
+    linkPreview: post.linkPreview || null,
+    poll: publicChannelsDb.postPolls?.[String(post.id).slice(0, 128)] ? normalizePollPayload(publicChannelsDb.postPolls[String(post.id).slice(0, 128)], '') : null,
     ts: Number(post.ts || post.createdAt) || Date.now(),
     createdAt: Number(post.createdAt || post.ts) || Date.now()
   };
@@ -4399,6 +4586,250 @@ app.post('/api/channels/:slug/posts', express.json({ limit: '2mb' }), (req, res)
   ].slice(0, 200);
   savePublicChannelsDb();
   res.json({ ok: true, post: cleanPost });
+});
+
+// Store rich metadata (poll definition, multi-photo gallery, link preview) for ANY post
+app.post('/api/posts/:postId/meta', express.json({ limit: '4mb' }), (req, res) => {
+  const postId = String(req.params.postId || '').trim().slice(0, 128);
+  const body = req.body || {};
+  if (!postId) return res.status(400).json({ ok: false, error: 'Missing postId.' });
+  const actorKey = normalizeSocialActorKey(body.actorKey || '');
+  let changed = false;
+
+  if (Array.isArray(body.gallery)) {
+    const cleanGallery = body.gallery
+      .map((u) => String(u || '').trim())
+      .filter((u) => u && (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('data:image/')))
+      .slice(0, 4)
+      .map((u) => u.slice(0, 750000));
+    if (cleanGallery.length > 0) {
+      if (!publicChannelsDb.postGalleries) publicChannelsDb.postGalleries = {};
+      publicChannelsDb.postGalleries[postId] = cleanGallery;
+      changed = true;
+    }
+  }
+  if (body.linkPreview && typeof body.linkPreview === 'object' && body.linkPreview.url) {
+    if (!publicChannelsDb.postLinkPreviews) publicChannelsDb.postLinkPreviews = {};
+    publicChannelsDb.postLinkPreviews[postId] = {
+      url: String(body.linkPreview.url).slice(0, 500),
+      title: String(body.linkPreview.title || '').slice(0, 140),
+      description: String(body.linkPreview.description || '').slice(0, 220),
+      image: String(body.linkPreview.image || '').slice(0, 600),
+      siteName: String(body.linkPreview.siteName || '').slice(0, 60),
+      domain: String(body.linkPreview.domain || '').slice(0, 80)
+    };
+    changed = true;
+  }
+  if (body.poll && Array.isArray(body.poll.options) && body.poll.options.length >= 2) {
+    if (!publicChannelsDb.postPolls) publicChannelsDb.postPolls = {};
+    if (!publicChannelsDb.postPolls[postId]) {
+      publicChannelsDb.postPolls[postId] = {
+        question: String(body.poll.question || '').trim().slice(0, 140),
+        expiresAt: body.poll.expiresAt ? Number(body.poll.expiresAt) : null,
+        options: body.poll.options.slice(0, 4).map((o, idx) => ({
+          id: String(o?.id || `opt_${idx}`).slice(0, 24),
+          text: String(typeof o === 'string' ? o : (o?.text || '')).trim().slice(0, 80),
+          votes: []
+        })).filter((o) => o.text)
+      };
+      changed = true;
+    }
+  }
+  if (changed) savePublicChannelsDb();
+  res.json({
+    ok: true,
+    postId,
+    poll: publicChannelsDb.postPolls?.[postId] ? normalizePollPayload(publicChannelsDb.postPolls[postId], actorKey) : null,
+    gallery: publicChannelsDb.postGalleries?.[postId] || null,
+    linkPreview: publicChannelsDb.postLinkPreviews?.[postId] || null
+  });
+});
+
+// Cast or change a vote on a post poll
+app.post('/api/posts/:postId/poll-vote', express.json(), (req, res) => {
+  const postId = String(req.params.postId || '').trim().slice(0, 128);
+  const optionId = String(req.body?.optionId || '').trim().slice(0, 24);
+  const actorKey = normalizeSocialActorKey(req.body?.actorKey || req.body?.user || '');
+  if (!postId || !optionId || !actorKey) {
+    return res.status(400).json({ ok: false, error: 'Missing poll vote fields.' });
+  }
+  const poll = publicChannelsDb.postPolls?.[postId];
+  if (!poll || !Array.isArray(poll.options)) {
+    return res.status(404).json({ ok: false, error: 'Poll not found.' });
+  }
+  if (poll.expiresAt && Date.now() > Number(poll.expiresAt)) {
+    return res.status(400).json({ ok: false, error: 'This poll has closed.' });
+  }
+  const targetOpt = poll.options.find((o) => o && o.id === optionId);
+  if (!targetOpt) return res.status(404).json({ ok: false, error: 'Poll option not found.' });
+
+  const alreadyVotedThis = Array.isArray(targetOpt.votes) && targetOpt.votes.includes(actorKey);
+  poll.options.forEach((o) => {
+    o.votes = (Array.isArray(o.votes) ? o.votes : []).filter((v) => v !== actorKey);
+  });
+  if (!alreadyVotedThis) targetOpt.votes.push(actorKey);
+  savePublicChannelsDb();
+
+  res.json({ ok: true, postId, poll: normalizePollPayload(poll, actorKey) });
+});
+
+// Activity Inbox Endpoints (replies, @mentions, follows, upvotes)
+app.get('/api/activity', (req, res) => {
+  const userLower = String(req.query.user || '').trim().toLowerCase().replace(/^@/, '');
+  res.setHeader('Cache-Control', 'no-store');
+  if (!isValidAuthenticatedUsername(userLower)) {
+    return res.json({ ok: true, items: [], unreadCount: 0 });
+  }
+  const items = (publicChannelsDb.activities || []).filter((a) => a && a.targetUser === userLower).slice(0, 100);
+  const unreadCount = items.filter((a) => !a.read).length;
+  res.json({ ok: true, items, unreadCount });
+});
+
+app.post('/api/activity/mark-read', express.json(), (req, res) => {
+  const userLower = String(req.body?.user || '').trim().toLowerCase().replace(/^@/, '');
+  if (!isValidAuthenticatedUsername(userLower)) {
+    return res.status(400).json({ ok: false, error: 'Invalid user.' });
+  }
+  let changed = 0;
+  (publicChannelsDb.activities || []).forEach((a) => {
+    if (a && a.targetUser === userLower && !a.read) {
+      a.read = true;
+      changed++;
+    }
+  });
+  if (changed > 0) savePublicChannelsDb();
+  res.json({ ok: true, marked: changed });
+});
+
+app.post('/api/activity/emit', express.json(), (req, res) => {
+  const body = req.body || {};
+  const actorUsername = String(body.actorUsername || '').trim().toLowerCase().replace(/^@/, '');
+  if (!isValidAuthenticatedUsername(actorUsername)) {
+    return res.status(401).json({ ok: false, error: 'Sign in required.' });
+  }
+  const act = recordSocialActivity({
+    type: body.type || 'mention',
+    targetUser: body.targetUser,
+    actor: body.actor || actorUsername,
+    actorUsername,
+    channelSlug: body.channelSlug || '',
+    postId: body.postId || '',
+    text: body.text || ''
+  });
+  if (act) savePublicChannelsDb();
+  res.json({ ok: true, activity: act });
+});
+
+// SSRF-safe OpenGraph Link Preview fetcher
+const linkPreviewCache = new Map();
+
+function isBlockedPreviewHost(hostname) {
+  const h = String(hostname || '').toLowerCase().trim();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+  if (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:')) return true;
+  return false;
+}
+
+function decodeHtmlEntitiesSimple(str) {
+  return String(str || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractMetaTag(html, patterns) {
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m && m[1]) return decodeHtmlEntitiesSimple(m[1]);
+  }
+  return '';
+}
+
+app.get('/api/link-preview', async (req, res) => {
+  const rawUrl = String(req.query.url || '').trim();
+  if (!rawUrl || rawUrl.length > 500) {
+    return res.status(400).json({ ok: false, error: 'Invalid URL.' });
+  }
+  let parsed;
+  try {
+    parsed = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
+  } catch (e) {
+    return res.status(400).json({ ok: false, error: 'Malformed URL.' });
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol) || isBlockedPreviewHost(parsed.hostname)) {
+    return res.status(400).json({ ok: false, error: 'URL host not allowed.' });
+  }
+  const normalizedUrl = parsed.toString();
+  const domain = parsed.hostname.replace(/^www\./, '');
+  const cached = linkPreviewCache.get(normalizedUrl);
+  if (cached && (Date.now() - cached.ts) < 60 * 60 * 1000) {
+    return res.json({ ok: true, preview: cached.data });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const resp = await fetch(normalizedUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; PaperFlowPreview/1.0; +https://paperflow.hs.vc)',
+        'Accept': 'text/html,application/xhtml+xml'
+      }
+    });
+    if (!resp.ok) {
+      return res.json({ ok: true, preview: { url: normalizedUrl, title: domain, description: '', image: '', siteName: domain, domain } });
+    }
+    const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('text/html') && !ct.includes('application/xhtml')) {
+      return res.json({ ok: true, preview: { url: normalizedUrl, title: domain, description: '', image: '', siteName: domain, domain } });
+    }
+    const html = (await resp.text()).slice(0, 120000);
+    const title = extractMetaTag(html, [
+      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i,
+      /<meta[^>]+name=["']twitter:title["'][^>]+content=["']([^"']+)["']/i,
+      /<title[^>]*>([^<]+)<\/title>/i
+    ]).slice(0, 140) || domain;
+    const description = extractMetaTag(html, [
+      /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i,
+      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i
+    ]).slice(0, 220);
+    let image = extractMetaTag(html, [
+      /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+      /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i
+    ]).slice(0, 600);
+    if (image && !/^https?:\/\//i.test(image)) {
+      try { image = new URL(image, normalizedUrl).toString(); } catch (e) { image = ''; }
+    }
+    const siteName = extractMetaTag(html, [
+      /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:site_name["']/i
+    ]).slice(0, 60) || domain;
+
+    const preview = { url: normalizedUrl, title, description, image, siteName, domain };
+    if (linkPreviewCache.size >= 200) {
+      const firstKey = linkPreviewCache.keys().next().value;
+      if (firstKey) linkPreviewCache.delete(firstKey);
+    }
+    linkPreviewCache.set(normalizedUrl, { ts: Date.now(), data: preview });
+    res.json({ ok: true, preview });
+  } catch (err) {
+    res.json({ ok: true, preview: { url: normalizedUrl, title: domain, description: '', image: '', siteName: domain, domain } });
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 async function serveAppWithSeo(req, res) {

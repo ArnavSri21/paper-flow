@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import webpush from 'web-push';
@@ -14,6 +15,66 @@ const PORT =
   Number(process.env.DEFAULT_APP_PORT) ||
   (process.env.NGINX_PORT ? 3000 : Number(process.env.PORT)) ||
   3000;
+
+// Shared non-blocking debounced JSON writer (compact JSON, coalesces rapid writes)
+const _pendingJsonWrites = new Map();
+function scheduleJsonWrite(filePath, getPayload, delayMs = 250) {
+  const existing = _pendingJsonWrites.get(filePath);
+  if (existing && existing.timer) clearTimeout(existing.timer);
+  const timer = setTimeout(() => {
+    _pendingJsonWrites.delete(filePath);
+    try {
+      const jsonStr = JSON.stringify(getPayload());
+      fs.promises.writeFile(filePath, jsonStr, 'utf8').catch((err) => {
+        console.warn('[Persist] Async write failed for', path.basename(filePath), err.message);
+      });
+    } catch (err) {
+      console.warn('[Persist] Serialize failed for', path.basename(filePath), err.message);
+    }
+  }, delayMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  _pendingJsonWrites.set(filePath, { timer, getPayload });
+}
+function flushPendingJsonWritesSync() {
+  for (const [filePath, entry] of _pendingJsonWrites.entries()) {
+    if (entry.timer) clearTimeout(entry.timer);
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(entry.getPayload()), 'utf8');
+    } catch (e) {}
+  }
+  _pendingJsonWrites.clear();
+}
+['SIGINT', 'SIGTERM'].forEach((sig) => {
+  process.once(sig, () => {
+    flushPendingJsonWritesSync();
+    process.exit(0);
+  });
+});
+
+// Lightweight built-in gzip compression for JSON/HTML/JS/CSS responses >= 1KB
+app.use((req, res, next) => {
+  const ae = String(req.headers['accept-encoding'] || '');
+  if (!ae.includes('gzip') || req.method === 'HEAD') return next();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const str = JSON.stringify(body);
+    if (str.length < 1024 || res.headersSent) {
+      return origJson(body);
+    }
+    zlib.gzip(Buffer.from(str, 'utf8'), { level: 5 }, (err, gz) => {
+      if (err || res.headersSent) {
+        return origJson(body);
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(gz.length));
+      res.end(gz);
+    });
+    return res;
+  };
+  next();
+});
 
 app.use(express.json());
 
@@ -1561,7 +1622,7 @@ function loadCustomNewsSources() {
 
 function saveCustomNewsSources(sources) {
   try {
-    fs.writeFileSync(CUSTOM_NEWS_SOURCES_FILE, JSON.stringify(sources, null, 2), 'utf8');
+    scheduleJsonWrite(CUSTOM_NEWS_SOURCES_FILE, () => sources, 120);
     return true;
   } catch (err) {
     console.error('[NewsSources] Error saving custom sources:', err.message);
@@ -2162,9 +2223,7 @@ function loadUserNewsProfilesDb() {
 }
 
 function saveUserNewsProfilesDb() {
-  try {
-    fs.writeFileSync(USER_PROFILES_FILE, JSON.stringify(userNewsProfilesDb, null, 2), 'utf-8');
-  } catch (e) {}
+  scheduleJsonWrite(USER_PROFILES_FILE, () => userNewsProfilesDb, 300);
 }
 
 userNewsProfilesDb = loadUserNewsProfilesDb();
@@ -3523,9 +3582,7 @@ function loadPushSubscriptions() {
 }
 
 function savePushSubscriptions() {
-  try {
-    fs.writeFileSync(PUSH_SUBS_FILE, JSON.stringify(pushSubscriptions, null, 2), 'utf-8');
-  } catch (e) {}
+  scheduleJsonWrite(PUSH_SUBS_FILE, () => pushSubscriptions, 300);
 }
 
 pushSubscriptions = loadPushSubscriptions();
@@ -4116,11 +4173,7 @@ function loadPublicChannelsDb() {
 let publicChannelsDb = loadPublicChannelsDb();
 
 function savePublicChannelsDb() {
-  try {
-    fs.writeFileSync(PUBLIC_CHANNELS_DB_PATH, JSON.stringify(publicChannelsDb, null, 2), 'utf8');
-  } catch (e) {
-    console.warn('Could not persist public_channels_db.json:', e.message);
-  }
+  scheduleJsonWrite(PUBLIC_CHANNELS_DB_PATH, () => publicChannelsDb, 250);
 }
 
 function normalizeChannelSlug(raw) {
@@ -4832,20 +4885,70 @@ app.get('/api/link-preview', async (req, res) => {
   }
 });
 
+// In-memory index.html cache keyed by mtimeMs + pre-gzipped buffer for near-instant loads
+const _indexHtmlCache = { mtimeMs: 0, html: '', gzCache: new Map() };
+function getCachedIndexHtml(indexPath) {
+  let stat;
+  try {
+    stat = fs.statSync(indexPath);
+  } catch (e) {
+    return null;
+  }
+  if (_indexHtmlCache.html && _indexHtmlCache.mtimeMs === stat.mtimeMs) {
+    return _indexHtmlCache;
+  }
+  const html = fs.readFileSync(indexPath, 'utf-8');
+  _indexHtmlCache.mtimeMs = stat.mtimeMs;
+  _indexHtmlCache.html = html;
+  _indexHtmlCache.gzCache.clear();
+  return _indexHtmlCache;
+}
+
+function sendHtmlMaybeGzip(req, res, html, cacheKey = '') {
+  const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (!acceptsGzip) {
+    res.send(html);
+    return;
+  }
+  if (cacheKey && _indexHtmlCache.gzCache.has(cacheKey)) {
+    const gz = _indexHtmlCache.gzCache.get(cacheKey);
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(gz.length));
+    res.end(gz);
+    return;
+  }
+  zlib.gzip(Buffer.from(html, 'utf8'), { level: 5 }, (err, gz) => {
+    if (err || res.headersSent) {
+      if (!res.headersSent) res.send(html);
+      return;
+    }
+    if (cacheKey && _indexHtmlCache.gzCache.size < 8) {
+      _indexHtmlCache.gzCache.set(cacheKey, gz);
+    }
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(gz.length));
+    res.end(gz);
+  });
+}
+
 async function serveAppWithSeo(req, res) {
   const baseUrl = getBaseUrl(req);
   const postId = req.query.post || (req.path.startsWith('/flow/') ? req.path.replace(/^\/flow\//, '') : null);
   const indexPath = path.join(__dirname, 'index.html');
-
-  if (!fs.existsSync(indexPath)) {
+  const cached = getCachedIndexHtml(indexPath);
+  if (!cached) {
     res.status(404).send('Not found');
     return;
   }
 
-  let html = fs.readFileSync(indexPath, 'utf-8');
+  let html = cached.html;
+  let fastCacheKey = postId ? '' : (baseUrl || 'default');
 
   // Sync canonical and og:url with dynamic baseUrl
-  if (baseUrl) {
+  if (baseUrl && baseUrl !== 'https://paperflow.hs.vc') {
     html = html.replace(/https:\/\/paperflow\.hs\.vc\//g, `${baseUrl}/`);
   }
 
@@ -4931,7 +5034,7 @@ async function serveAppWithSeo(req, res) {
     }
   }
 
-  res.type('text/html').send(html);
+  sendHtmlMaybeGzip(req, res, html, fastCacheKey);
 }
 
 app.get('/', (req, res) => {
@@ -4946,8 +5049,8 @@ app.get('/flow/:id', (req, res) => {
   serveAppWithSeo(req, res);
 });
 
-app.use(express.static(__dirname, { index: false }));
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+app.use(express.static(__dirname, { index: false, maxAge: '1h' }));
+app.use(express.static(path.join(__dirname, 'public'), { index: false, maxAge: '7d' }));
 
 app.use((req, res) => {
   serveAppWithSeo(req, res);

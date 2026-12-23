@@ -682,7 +682,7 @@
     justify-content: center;
     gap: 0.5rem;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 14px rgba(139, 92, 246, 0.28);
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
     white-space: nowrap;
   }
   .btn-obsidian-download:hover {
@@ -792,7 +792,7 @@
     justify-content: center;
     gap: 0.45rem;
     box-shadow: 2px 2px 0 var(--ink);
-    transition: all 0.18s ease;
+    transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -1989,7 +1989,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    transition: all 0.15s;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
   .btn-attach-toggle:hover, .btn-attach-toggle.active {
     background: var(--ink);
@@ -2096,28 +2096,25 @@
     position: relative;
     transform-origin: center top;
     contain: layout style;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
     transition:
       transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       border-color 0.18s ease;
-    backface-visibility: hidden;
   }
   .card.card-enter-anim {
-    will-change: transform, opacity;
     animation: fmCardSpringEnter 0.36s var(--fm-spring-card, cubic-bezier(0.22, 1, 0.36, 1)) both;
   }
   .card.fm-card-scroll-init {
     opacity: 0;
-    will-change: transform, opacity;
     transform: translate3d(0, 18px, 0) scale(0.98);
   }
   .card.fm-card-scroll-reveal {
-    will-change: transform, opacity;
     animation: fmCardSpringEnter 0.36s var(--fm-spring-card, cubic-bezier(0.22, 1, 0.36, 1)) both;
   }
   .card.fm-card-exiting {
     pointer-events: none;
-    will-change: transform, opacity;
     animation: fmCardSpringExit 0.2s var(--fm-ease-exit) forwards;
   }
   .card:hover {
@@ -2181,24 +2178,19 @@
   .screen-swipe-from-right,
   .screen-swipe-from-right-a {
     animation: liquidSwipeFromRightA 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
   }
   .screen-swipe-from-right-b {
     animation: liquidSwipeFromRightB 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
   }
   .screen-swipe-from-left,
   .screen-swipe-from-left-a {
     animation: liquidSwipeFromLeftA 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
   }
   .screen-swipe-from-left-b {
     animation: liquidSwipeFromLeftB 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
   }
   .paper-messages-shell.active {
     animation: liquidSwipeFromRightA 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
-    will-change: transform, opacity;
   }
   .paper-messages-shell.mobile-chat-open .pm-main {
     animation: pmChatThreadSwipeIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2439,50 +2431,6 @@
     color: #ffffff;
     border-color: #198754;
   }
-  .ai-news-column-header {
-    background: var(--card-bg);
-    border: 1.5px solid var(--ink);
-    box-shadow: 4px 4px 0 var(--ink);
-    border-radius: 14px;
-    padding: 0.9rem 1.15rem;
-    margin-bottom: 1.15rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.85rem;
-    flex-wrap: wrap;
-  }
-  body.dark-mode .ai-news-column-header {
-    border-color: var(--card-border);
-    box-shadow: 4px 4px 0 #000;
-  }
-  .ai-news-column-left {
-    display: flex;
-    flex-direction: column;
-    gap: 0.22rem;
-  }
-  .ai-news-column-title {
-    font-family: var(--serif);
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: var(--ink);
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-  }
-  .ai-news-column-sub {
-    font-family: var(--mono);
-    font-size: 0.66rem;
-    color: var(--ink-muted);
-    line-height: 1.45;
-  }
-  .ai-news-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
   /* 1-CLICK QUICK ACCESS SWITCHER BAR (ALL FLOWS vs TECH & AI NEWS) */
   .quick-column-switcher {
     position: relative;
@@ -2601,26 +2549,6 @@
   body.dark-mode .quick-switch-btn.active:not(.news-switch) .quick-switch-count {
     background: rgba(0, 0, 0, 0.2);
   }
-  .banner-news-shortcut {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: linear-gradient(135deg, #0f5132 0%, #198754 100%);
-    color: #e8fdf0;
-    border: 1px solid #2fb375;
-    border-radius: 999px;
-    font-family: var(--mono);
-    font-size: 0.62rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    padding: 2px 9px;
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .banner-news-shortcut:hover {
-    filter: brightness(1.1);
-  }
   /* DATE GROUP DIVIDER IN NEWS COLUMN */
   .news-date-group-header {
     display: flex;
@@ -2652,19 +2580,6 @@
     flex: 1;
     height: 1px;
     background: var(--card-border);
-  }
-  .news-card-date-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-family: var(--mono);
-    font-size: 0.62rem;
-    color: var(--ink);
-    background: var(--surface-subtle);
-    border: 1px solid var(--card-border);
-    padding: 1px 7px;
-    border-radius: 999px;
-    white-space: nowrap;
   }
 
   .card-title { font-family: var(--serif); font-size: 1.22rem; font-weight: 700; line-height: 1.3; margin-bottom: 0.5rem; }
@@ -2699,38 +2614,6 @@
     display: block;
     cursor: zoom-in;
     background: var(--surface-subtle);
-  }
-  .card-attachment-corner {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    margin-top: 0.55rem;
-  }
-  .attachment-corner-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    font-family: var(--mono);
-    font-size: 0.63rem;
-    letter-spacing: 0.04em;
-    color: var(--ink-muted);
-    background: var(--surface-subtle);
-    border: 1px dashed var(--card-border);
-    border-radius: 999px;
-    padding: 2px 10px;
-    cursor: pointer;
-    user-select: none;
-    transition:
-      transform 0.35s var(--bubble-spring),
-      border-color 0.2s ease,
-      color 0.2s ease,
-      background-color 0.2s ease;
-  }
-  .attachment-corner-badge:hover {
-    color: var(--ink);
-    border-color: var(--ink);
-    background: var(--surface-hover);
-    transform: translateY(-1px) scale(1.04);
   }
   .card-link-attachment {
     margin-top: 0.75rem;
@@ -3023,30 +2906,6 @@
     color: var(--ink);
     background: var(--surface-hover);
   }
-  .btn-notif-bell {
-    background: var(--surface-subtle);
-    border: 1px solid var(--ink);
-    border-radius: 999px;
-    padding: 0.26rem 0.62rem;
-    font-family: var(--mono);
-    font-size: 0.66rem;
-    color: var(--ink);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .btn-notif-bell.active {
-    background: #e4f5e9;
-    border-color: #16a34a;
-    color: #14532d;
-  }
-  body.dark-mode .btn-notif-bell.active {
-    background: #132f1c;
-    border-color: #22c55e;
-    color: #86efac;
-  }
-
   /* COMMENTS SECTION WITH FAST TRANSITION */
   .comments-section {
     max-height: 0;
@@ -3179,38 +3038,6 @@
     white-space: nowrap;
   }
   .btn-comment-submit:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
-
-  /* REPLIES PAGE CARD */
-  .reply-page-card {
-    background: var(--card-bg);
-    border: 1.5px solid var(--card-border);
-    padding: 1.1rem 1.25rem;
-    margin-bottom: 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-    transition:
-      box-shadow 0.2s ease,
-      border-color 0.2s ease;
-  }
-  .reply-page-card:hover {
-    box-shadow: 3px 3px 0 var(--ink);
-    transform: translate3d(-1.5px, -2px, 0);
-  }
-  .reply-page-context {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding-bottom: 0.55rem;
-    border-bottom: 1px dashed var(--card-border);
-    font-family: var(--mono);
-    font-size: 0.68rem;
-    color: var(--ink-muted);
-  }
-  .reply-page-context strong {
-    color: var(--ink);
-  }
 
   /* MODALS (AUTH, PROFILE, COMPOSE & SHARE POPUP — FRAMER MOTION ANIMATEPRESENCE) */
   .modal-backdrop {
@@ -6452,6 +6279,8 @@
     flex-direction: column;
     cursor: pointer;
     box-shadow: 0 4px 14px rgba(26, 18, 9, 0.05);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
     transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
   }
   body.dark-mode .channel-dir-card {
@@ -7379,6 +7208,8 @@
     align-items: flex-start;
     gap: 0.7rem;
     cursor: pointer;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 88px;
     transition: border-color 0.15s ease, background-color 0.15s ease;
   }
   .activity-card:hover {
@@ -7576,7 +7407,7 @@
     z-index: -1;
     pointer-events: none;
     overflow: hidden;
-    transform: translate3d(0, calc(var(--pf-sy, 0) * -1px), 0);
+    transform: translate3d(0, 0, 0);
   }
   .pf-orb {
     position: absolute;
@@ -7602,7 +7433,7 @@
     z-index: 9999;
     pointer-events: none;
     transform-origin: 0 50%;
-    transform: scaleX(var(--pf-p, 0));
+    transform: scaleX(0);
     background: linear-gradient(90deg, var(--accent), #f0a030, var(--accent));
     background-size: 200% 100%;
     animation: pfProgressFlow 3s linear infinite;
@@ -9334,7 +9165,9 @@
     } catch (e) { postVotesMap = {}; }
   }
 
-  function saveLocalChannelsState() {
+  let _saveChannelsTimer = null;
+  function _flushLocalChannelsState() {
+    if (_saveChannelsTimer) { clearTimeout(_saveChannelsTimer); _saveChannelsTimer = null; }
     const key = getSocialActorKeyForChannels();
     try {
       localStorage.setItem('pf_public_channels_cache_v1', JSON.stringify(publicChannelsList.slice(0, 60)));
@@ -9343,6 +9176,11 @@
       localStorage.setItem('pf_post_votes_v1_' + key, JSON.stringify(postVotesMap));
     } catch (e) {}
   }
+  function saveLocalChannelsState() {
+    if (_saveChannelsTimer) clearTimeout(_saveChannelsTimer);
+    _saveChannelsTimer = setTimeout(_flushLocalChannelsState, 180);
+  }
+  window.addEventListener('pagehide', _flushLocalChannelsState);
   loadLocalChannelsState();
 
   function getChannelBySlug(slug) {
@@ -9780,8 +9618,12 @@
       showToast(`Following c/${ch.slug}`);
     }
     saveLocalChannelsState();
-    cardDomCache.clear();
-    renderAll();
+    const prevFollowing = !currentlyFollowing;
+    document.querySelectorAll(`[onclick*="toggleFollowChannel('${ch.slug}'"]`).forEach(btn => {
+      btn.classList.toggle('following', prevFollowing);
+      btn.textContent = prevFollowing ? 'Following' : 'Follow';
+    });
+    renderSidePanelCounts();
 
     try {
       const res = await fetch(`${getApiBaseOrigin()}/api/channels/${encodeURIComponent(ch.slug)}/follow`, {
@@ -9792,12 +9634,15 @@
       if (res.ok) {
         const data = await res.json();
         if (data && data.ok) {
+          const changed = ch.isFollowing !== Boolean(data.isFollowing) || ch.memberCount !== Number(data.memberCount);
           ch.isFollowing = Boolean(data.isFollowing);
           ch.memberCount = Number(data.memberCount) || ch.memberCount;
           if (ch.isFollowing) followedChannelsSet.add(ch.slug);
           else followedChannelsSet.delete(ch.slug);
           saveLocalChannelsState();
-          renderAll();
+          if (changed && (activeViewMode === 'channels' || activeViewMode === 'channel')) {
+            renderAll();
+          }
         }
       }
     } catch (err) {}
@@ -9820,8 +9665,12 @@
       showToast(`Following @${target}`);
     }
     saveLocalChannelsState();
-    cardDomCache.clear();
-    renderAll();
+    const nextState = !currentlyFollowing;
+    document.querySelectorAll(`[onclick*="toggleFollowUser('${target}'"]`).forEach(btn => {
+      btn.classList.toggle('following', nextState);
+      btn.textContent = nextState ? 'Following' : 'Follow';
+    });
+    renderSidePanelCounts();
 
     try {
       const res = await fetch(`${getApiBaseOrigin()}/api/users/${encodeURIComponent(target)}/follow`, {
@@ -15306,13 +15155,6 @@
     return list;
   }
 
-  function isChatBlocked(peerLower) {
-    if (!currentUser || !peerLower) return false;
-    const pairKey = getConversationPairKey(currentUser.usernameLower, peerLower);
-    const req = msgRequestsByPair[pairKey];
-    return Boolean(req && req.status === 'blocked');
-  }
-
   function canDirectMessageWithoutRequest(peerLower) {
     if (!currentUser) return false;
     const pairKey = getConversationPairKey(currentUser.usernameLower, peerLower);
@@ -16258,13 +16100,6 @@
     return pubMs >= (Date.now() - NEWS_TEN_DAYS_MS);
   }
 
-  window.toggleNewsDateSort = function () {
-    newsDateSortOrder = newsDateSortOrder === 'newest' ? 'oldest' : 'newest';
-    shouldAnimateFeedCards = false;
-    renderFeed();
-    triggerScreenSwipeAnimation('right', false);
-  };
-
   window.setNewsSortMode = function(mode) {
     if (mode === 'personalized' || mode === 'date') {
       const prevMode = newsSortMode;
@@ -17156,94 +16991,6 @@
       .split(/[^A-Za-z0-9-]+/)
       .filter(w => w.length >= 3 && !stop.has(w.toLowerCase()));
     return words.slice(0, 4).join(' ') || clean.slice(0, 42);
-  }
-
-  async function enhanceCardWithVerifiedTopicImage(post, cardEl) {
-    if (!post || !post.title || !cardEl || typeof fetch !== 'function') return;
-    const currentImgUrl = String(post.imageUrl || '').trim();
-    // If the post already has a real non-Unsplash publisher or Wikipedia image, keep it
-    if (isReliableClientImageUrl(currentImgUrl) && !currentImgUrl.includes('images.unsplash.com')) {
-      return;
-    }
-
-    const queryStr = extractClientWikiSearchQuery(post.title);
-    if (!queryStr) return;
-
-    const cacheKey = `${post.id || ''}:${queryStr.toLowerCase()}`;
-    if (clientVerifiedTopicImageCache.has(cacheKey)) {
-      const cachedUrl = clientVerifiedTopicImageCache.get(cacheKey);
-      if (cachedUrl) {
-        applyVerifiedImageToCardDom(post, cardEl, cachedUrl);
-      }
-      return;
-    }
-
-    try {
-      // Multi-search 1: Wikipedia MediaWiki pageimages
-      const wikiUrl = `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(queryStr)}&gsrlimit=4&prop=pageimages&piprop=original|thumbnail&pithumbsize=1200&format=json&origin=*`;
-      const res = await fetch(wikiUrl);
-      let resolvedUrl = '';
-      if (res && res.ok) {
-        const data = await res.json();
-        const pages = data?.query?.pages ? Object.values(data.query.pages) : [];
-        pages.sort((a, b) => (a.index || 99) - (b.index || 99));
-        for (const p of pages) {
-          const candidate = p?.thumbnail?.source || p?.original?.source || '';
-          if (
-            isReliableClientImageUrl(candidate) &&
-            !/\.(?:svg|gif|tif|tiff|pdf)(?:$|\?)/i.test(candidate) &&
-            !usedFallbackBannerUrls.has(candidate)
-          ) {
-            resolvedUrl = candidate;
-            break;
-          }
-        }
-      }
-
-      // Multi-search 2: Wikimedia Commons bitmap search if Wikipedia pageimage was empty
-      if (!resolvedUrl) {
-        const commonsUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(queryStr + ' filetype:bitmap')}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json&origin=*`;
-        const cRes = await fetch(commonsUrl);
-        if (cRes && cRes.ok) {
-          const cData = await cRes.json();
-          const cPages = cData?.query?.pages ? Object.values(cData.query.pages) : [];
-          for (const p of cPages) {
-            const info = Array.isArray(p?.imageinfo) ? p.imageinfo[0] : null;
-            const candidate = info?.thumburl || info?.url || '';
-            if (
-              isReliableClientImageUrl(candidate) &&
-              !/\.(?:svg|gif|tif|tiff|pdf)(?:$|\?)/i.test(candidate) &&
-              !usedFallbackBannerUrls.has(candidate)
-            ) {
-              resolvedUrl = candidate;
-              break;
-            }
-          }
-        }
-      }
-
-      clientVerifiedTopicImageCache.set(cacheKey, resolvedUrl || '');
-      if (resolvedUrl) {
-        usedFallbackBannerUrls.add(resolvedUrl);
-        applyVerifiedImageToCardDom(post, cardEl, resolvedUrl);
-      }
-    } catch (e) {}
-  }
-
-  function applyVerifiedImageToCardDom(post, cardEl, verifiedUrl) {
-    if (!verifiedUrl) return;
-    post.imageUrl = verifiedUrl;
-    if (post.id) {
-      assignedCardBannerByPostId.set(post.id, verifiedUrl);
-    }
-    const imgEl = cardEl.querySelector('.news-hero-banner-img');
-    const wrapEl = cardEl.querySelector('.news-hero-banner-wrap');
-    if (imgEl && imgEl.src !== verifiedUrl) {
-      imgEl.src = verifiedUrl;
-    }
-    if (wrapEl) {
-      wrapEl.setAttribute('onclick', `openLightbox('${esc(verifiedUrl)}')`);
-    }
   }
 
   function resolveNewsBannerInfo(post) {
@@ -20343,9 +20090,11 @@
     } catch (e) {}
   }
 
-  setInterval(pollBackgroundNotificationsClient, 12000);
+  setInterval(() => {
+    if (!document.hidden) pollBackgroundNotificationsClient();
+  }, 30000);
   document.addEventListener('visibilitychange', () => {
-    pollBackgroundNotificationsClient();
+    if (!document.hidden) pollBackgroundNotificationsClient();
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       const userKey = currentUser ? currentUser.usernameLower : '';
       navigator.serviceWorker.controller.postMessage({ type: 'CHECK_BG_NOTIFICATIONS_NOW', username: userKey });
@@ -20846,15 +20595,16 @@
   bar.className = 'pf-progress';
   bar.setAttribute('aria-hidden', 'true');
   document.body.appendChild(bar);
+  var orbsEl = document.querySelector('.pf-orbs');
   var ticking = false;
   function update() {
     var de = document.documentElement;
     var max = de.scrollHeight - de.clientHeight;
     var y = window.scrollY || de.scrollTop || 0;
     var p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
-    bar.style.setProperty('--pf-p', p.toFixed(4));
+    bar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
     bar.classList.toggle('on', y > 24);
-    if (!reduce) root.style.setProperty('--pf-sy', (y * 0.06).toFixed(1));
+    if (!reduce && orbsEl) orbsEl.style.transform = 'translate3d(0,' + (-(y * 0.06)).toFixed(1) + 'px,0)';
     ticking = false;
   }
   window.addEventListener('scroll', function () {
@@ -20864,11 +20614,12 @@
 
   // Card spotlight follows the pointer (hover-capable devices only)
   if (window.matchMedia && window.matchMedia('(hover: hover)').matches && !reduce) {
-    var pending = null, px = 0, py = 0;
+    var px = 0, py = 0;
     document.addEventListener('pointermove', function (e) {
+      if (document.body.classList.contains('pm-fullscreen-open')) return;
       var card = e.target && e.target.closest ? e.target.closest('.card') : null;
       if (!card) return;
-      px = e.clientX; py = e.clientY; pending = card;
+      px = e.clientX; py = e.clientY;
       if (card._pfRaf) return;
       card._pfRaf = requestAnimationFrame(function () {
         var r = card.getBoundingClientRect();

@@ -10905,11 +10905,12 @@
       window.scrollTo(0, 0);
     }
 
-    // Load news strictly once per website visit (or if cache is empty); never auto-poll on tab switch
-    if (!hasSyncedNewsOnThisVisit || !aiTechNewsItems || aiTechNewsItems.length === 0) {
+    // Refresh when not yet synced this visit, empty, or cached news is older than 3 minutes (zero idle timers / zero Firebase load)
+    const isNewsCacheStale = !aiNewsLastUpdated || (Date.now() - aiNewsLastUpdated > 3 * 60 * 1000);
+    if (!hasSyncedNewsOnThisVisit || !aiTechNewsItems || aiTechNewsItems.length === 0 || isNewsCacheStale) {
       setTimeout(() => {
         fetchAndSyncAiTechNews(false);
-      }, 150);
+      }, 120);
     }
   };
 
@@ -17097,17 +17098,128 @@
     };
   }
 
+  function parseRss2JsonDateMs(rawDate) {
+    const str = String(rawDate || '').trim();
+    if (!str) return Date.now();
+    // rss2json returns "YYYY-MM-DD HH:MM:SS" in UTC
+    const isoCandidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str)
+      ? str.replace(' ', 'T') + 'Z'
+      : str;
+    const ms = Date.parse(isoCandidate);
+    if (!Number.isFinite(ms) || ms <= 0) return Date.now();
+    return ms > Date.now() + 5 * 60 * 1000 ? Date.now() : ms;
+  }
+
+  function stripHtmlClient(raw) {
+    return String(raw || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   async function fetchDirectPublicAiNewsFallback() {
-    const collected = [...getClientGuaranteedMultiSectorPosts()];
+    const collected = [];
+    const seenUrls = new Set();
+    const seenTitles = new Set();
+    const liveCountByCategory = {};
     const tenDaysCutoff = Date.now() - NEWS_TEN_DAYS_MS;
+
+    const pushUniqueLiveItem = (item) => {
+      if (!item || !item.title || !item.linkUrl) return;
+      const normUrl = String(item.linkUrl).trim().toLowerCase();
+      const normTitle = String(item.title).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 56);
+      if (seenUrls.has(normUrl) || (normTitle && seenTitles.has(normTitle))) return;
+      seenUrls.add(normUrl);
+      if (normTitle) seenTitles.add(normTitle);
+      const cat = item.categoryKey || getRigidNewsCategoryKey(item);
+      liveCountByCategory[cat] = (liveCountByCategory[cat] || 0) + 1;
+      collected.push({ ...item, categoryKey: cat });
+    };
+
+    // Fetch live multi-sector feeds directly via CORS-enabled rss2json + HN + Dev.to
+    const directRssFeeds = [
+      { categoryKey: 'tech', sourceName: 'The Verge', url: 'https://www.theverge.com/rss/index.xml' },
+      { categoryKey: 'ai', sourceName: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/' },
+      { categoryKey: 'hollywood', sourceName: 'Variety', url: 'https://variety.com/feed/' },
+      { categoryKey: 'bollywood', sourceName: 'Indian Express Bollywood', url: 'https://indianexpress.com/section/entertainment/bollywood/feed/' },
+      { categoryKey: 'marvel', sourceName: 'Marvel & MCU Wire', url: 'https://news.google.com/rss/search?q=(Marvel+Studios+OR+MCU+OR+Avengers)+when:7d&hl=en-US&gl=US&ceid=US:en' },
+      { categoryKey: 'games', sourceName: 'GameSpot News', url: 'https://www.gamespot.com/feeds/news/' },
+      { categoryKey: 'science', sourceName: 'Live Science', url: 'https://www.livescience.com/feeds/all' },
+      { categoryKey: 'facts', sourceName: 'Smithsonian Smart News', url: 'https://www.smithsonianmag.com/rss/smart-news/' },
+      { categoryKey: 'hotties', sourceName: 'Page Six', url: 'https://pagesix.com/feed/' }
+    ];
+
     try {
-      const [hnRes, devAiRes, devTechRes] = await Promise.allSettled([
-        fetch(`https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=18&t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`https://dev.to/api/articles?tag=ai&top=2&per_page=12&t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`https://dev.to/api/articles?tag=programming&top=2&per_page=10&t=${Date.now()}`, { cache: 'no-store' })
+      const rssPromises = directRssFeeds.map(async (feed) => {
+        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`, { cache: 'no-store' });
+        if (!res.ok) return { feed, items: [] };
+        const data = await res.json();
+        return { feed, items: (data && data.status === 'ok' && Array.isArray(data.items)) ? data.items : [] };
+      });
+
+      const [rssResults, hnRes, devAiRes] = await Promise.allSettled([
+        Promise.allSettled(rssPromises),
+        fetch(`https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points>25,created_at_i>${Math.floor(tenDaysCutoff / 1000)}&hitsPerPage=12`, { cache: 'no-store' }),
+        fetch(`https://dev.to/api/articles?tag=ai&per_page=8&t=${Date.now()}`, { cache: 'no-store' })
       ]);
 
-      const seenUrls = new Set(collected.map(it => it.linkUrl));
+      if (rssResults.status === 'fulfilled') {
+        rssResults.value.forEach(entry => {
+          if (entry.status !== 'fulfilled' || !entry.value) return;
+          const { feed, items } = entry.value;
+          items.slice(0, 7).forEach((art, idx) => {
+            const url = String(art.link || '').trim();
+            const rawClean = stripHtmlClient(art.title || '');
+            const title = feed.url.includes('news.google.com')
+              ? (rawClean.replace(/\s+-\s+[^-]{2,42}$/, '').trim() || rawClean)
+              : rawClean;
+            if (!url || !title || title.length < 10) return;
+            const pubMs = parseRss2JsonDateMs(art.pubDate);
+            if (pubMs < tenDaysCutoff) return;
+            const descRaw = stripHtmlClient(art.description || art.content || '');
+            const desc = descRaw.length > 420 ? descRaw.slice(0, 417) + '…' : descRaw;
+            const imgUrl = String(art.thumbnail || (art.enclosure && (art.enclosure.link || art.enclosure.thumbnail)) || '').trim();
+            const hashSeed = (url + '|' + title).toLowerCase();
+            let h = 2166136261;
+            for (let i = 0; i < hashSeed.length; i++) {
+              h ^= hashSeed.charCodeAt(i);
+              h = Math.imul(h, 16777619);
+            }
+            const detId = `__ainews__rss_${(h >>> 0).toString(16)}${feed.categoryKey.slice(0, 3)}`;
+            const bannerInfo = resolveNewsBannerInfo({ id: detId, title, categoryKey: feed.categoryKey, imageUrl: imgUrl });
+            const body = desc && desc.length > 45
+              ? desc
+              : `${title} — latest report covered by ${feed.sourceName}. Tap the source link below to read the full story.`;
+            pushUniqueLiveItem({
+              id: detId,
+              title: title.slice(0, 118),
+              body,
+              imageUrl: bannerInfo.bannerUrl,
+              tag: 'news',
+              categoryKey: feed.categoryKey,
+              topic: feed.sourceName,
+              topicTags: [feed.sourceName],
+              alias: 'Paper Flow AI News',
+              isAiNews: true,
+              summarizedByAi: true,
+              docType: 'ai_news',
+              aiAttribution: 'Summarized by AI',
+              sourceName: feed.sourceName,
+              linkUrl: url,
+              linkTitle: `${feed.sourceName}: ${title}`.slice(0, 96),
+              publishedAt: pubMs,
+              createdAt: pubMs,
+              ts: pubMs
+            });
+          });
+        });
+      }
 
       if (hnRes.status === 'fulfilled' && hnRes.value.ok) {
         const hnData = await hnRes.value.json();
@@ -17115,26 +17227,22 @@
           hnData.hits.forEach(hit => {
             const url = String(hit.url || '').trim();
             const title = String(hit.title || '').trim();
-            if (!url || !title || seenUrls.has(url)) return;
+            if (!url || !title) return;
             const pubMs = hit.created_at_i ? hit.created_at_i * 1000 : Date.now();
             if (pubMs < tenDaysCutoff) return;
-            seenUrls.add(url);
-            const pts = Number(hit.points) || 60;
-            const cmts = Number(hit.num_comments) || 24;
+            const pts = Number(hit.points) || 35;
+            const cmts = Number(hit.num_comments) || 12;
             const domain = formatHostname(url);
             const detId = `__ainews__hn_${hit.objectID || Math.random().toString(36).slice(2, 8)}`;
-            const bannerInfo = resolveNewsBannerInfo({ id: detId, title });
-            const summary = [
-              `${title} has become one of the most closely followed engineering discussions via ${domain}, drawing ${pts} points and ${cmts} technical comments from systems builders and researchers examining its real-world impact.`,
-              `At the core of the report are the concrete architectural trade-offs, deployment constraints, and performance characteristics that teams encounter when moving this approach from theory into production environments.`,
-              `Engineers reviewing the release note that its practical implications extend across developer tooling, infrastructure efficiency, and long-term maintainability—giving you the complete context right here on Paper Flow.`
-            ].join('\n\n');
-            collected.push({
+            const cat = getRigidNewsCategoryKey({ title, sourceName: domain, linkUrl: url });
+            const bannerInfo = resolveNewsBannerInfo({ id: detId, title, categoryKey: cat });
+            pushUniqueLiveItem({
               id: detId,
               title: title.slice(0, 118),
-              body: summary,
+              body: `${title} is trending on Hacker News via ${domain} (${pts} points, ${cmts} comments). Tap the source link to read the full report.`,
               imageUrl: bannerInfo.bannerUrl,
               tag: 'news',
+              categoryKey: cat,
               alias: 'Paper Flow AI News',
               isAiNews: true,
               summarizedByAi: true,
@@ -17151,61 +17259,57 @@
         }
       }
 
-      const rawArticles = [];
       if (devAiRes.status === 'fulfilled' && devAiRes.value.ok) {
         const arr = await devAiRes.value.json();
-        if (Array.isArray(arr)) rawArticles.push(...arr);
-      }
-      if (devTechRes.status === 'fulfilled' && devTechRes.value.ok) {
-        const arr = await devTechRes.value.json();
-        if (Array.isArray(arr)) rawArticles.push(...arr);
-      }
-      rawArticles.forEach(art => {
-        const url = String(art.url || art.canonical_url || '').trim();
-        const title = String(art.title || '').trim();
-        if (!url || !title || title.length < 10 || seenUrls.has(url)) return;
-        const pubMs = Date.parse(art.published_timestamp || art.published_at || '') || Date.now();
-        if (pubMs < tenDaysCutoff) return;
-        seenUrls.add(url);
-        const desc = String(art.description || title).trim();
-        const tagsList = Array.isArray(art.tag_list) ? art.tag_list.join(', ') : 'AI, Software Engineering';
-        const author = (art.user && art.user.name) ? art.user.name : 'Tech Author';
-        const reactions = Number(art.positive_reactions_count) || 12;
-        const coverImg = String(art.cover_image || art.social_image || '').trim();
-        const hashSeed = (url + '|' + title).toLowerCase();
-        let h = 2166136261;
-        for (let i = 0; i < hashSeed.length; i++) {
-          h ^= hashSeed.charCodeAt(i);
-          h = Math.imul(h, 16777619);
+        if (Array.isArray(arr)) {
+          arr.forEach(art => {
+            const url = String(art.url || art.canonical_url || '').trim();
+            const title = String(art.title || '').trim();
+            if (!url || !title || title.length < 10) return;
+            const pubMs = Date.parse(art.published_timestamp || art.published_at || '') || Date.now();
+            if (pubMs < tenDaysCutoff) return;
+            const desc = String(art.description || title).trim();
+            const coverImg = String(art.cover_image || art.social_image || '').trim();
+            const hashSeed = (url + '|' + title).toLowerCase();
+            let h = 2166136261;
+            for (let i = 0; i < hashSeed.length; i++) {
+              h ^= hashSeed.charCodeAt(i);
+              h = Math.imul(h, 16777619);
+            }
+            const detId = `__ainews__devto_${(h >>> 0).toString(16)}${String(art.id || '').slice(0, 6)}`;
+            const bannerInfo = resolveNewsBannerInfo({ id: detId, title, categoryKey: 'ai', imageUrl: coverImg });
+            pushUniqueLiveItem({
+              id: detId,
+              title: title.slice(0, 118),
+              body: desc,
+              imageUrl: bannerInfo.bannerUrl,
+              tag: 'news',
+              categoryKey: 'ai',
+              alias: 'Paper Flow AI News',
+              isAiNews: true,
+              summarizedByAi: true,
+              docType: 'ai_news',
+              aiAttribution: 'Summarized by AI',
+              sourceName: 'Dev.to AI',
+              linkUrl: url,
+              linkTitle: title.slice(0, 96),
+              publishedAt: pubMs,
+              createdAt: pubMs,
+              ts: pubMs
+            });
+          });
         }
-        const detId = `__ainews__devto_${(h >>> 0).toString(16)}${String(art.id || '').slice(0, 6)}`;
-        const bannerInfo = resolveNewsBannerInfo({ id: detId, title, imageUrl: coverImg });
-        const summary = [
-          `Written by ${author}, "${title}" explores a practical engineering challenge gaining traction across the developer community (${reactions} reactions). ${desc.endsWith('.') ? desc : desc + '.'}`,
-          `Spanning ${tagsList}, the analysis walks through the underlying implementation details, latency and memory considerations, and how modern engineering teams are adapting their workflows around these findings.`,
-          `Rather than relying on surface-level hype, the breakdown highlights what actually works in production and which edge cases developers should watch for when adopting similar patterns.`
-        ].join('\n\n');
-        collected.push({
-          id: detId,
-          title: title.slice(0, 118),
-          body: summary,
-          imageUrl: bannerInfo.bannerUrl,
-          tag: 'news',
-          alias: 'Paper Flow AI News',
-          isAiNews: true,
-          summarizedByAi: true,
-          docType: 'ai_news',
-          aiAttribution: 'Summarized by AI',
-          sourceName: 'Dev.to Tech & AI',
-          linkUrl: url,
-          linkTitle: title.slice(0, 96),
-          publishedAt: pubMs,
-          createdAt: pubMs,
-          ts: pubMs
-        });
-      });
+      }
     } catch (e) {}
-    return collected;
+
+    // Only backfill static seeds for categories that received fewer than 2 live stories
+    getClientGuaranteedMultiSectorPosts().forEach(seed => {
+      const cat = getRigidNewsCategoryKey(seed);
+      if ((liveCountByCategory[cat] || 0) >= 2) return;
+      pushUniqueLiveItem({ ...seed, categoryKey: cat });
+    });
+
+    return collected.sort((a, b) => (Number(b.publishedAt) || 0) - (Number(a.publishedAt) || 0));
   }
 
   activeNewsRefreshSeq = 0;
@@ -17304,6 +17408,7 @@
 
         aiTechNewsItems = nextItems;
         hasSyncedNewsOnThisVisit = true;
+        combinedNewsCacheSig = '';
         if (typeof window.resetLockedNewsScores === 'function') {
           window.resetLockedNewsScores();
         }
@@ -17321,7 +17426,7 @@
 
         if (forceRefresh) {
           analyzeUserNewsTasteWithAi(false).catch(() => {});
-          showToast('✨ Synced balanced & personalized news across all categories!');
+          showToast('✨ Synced live news across all categories!');
         }
         renderAll();
       } else if (forceRefresh) {
@@ -18279,7 +18384,8 @@
 
     const viewerKey = currentUser ? currentUser.usernameLower : 'guest';
     const chSig = `${activeBoardScope}|${activeBoardSort}|${publicChannelsList.length}|${followedChannelsSet.size}|${followedUsersSet.size}`;
-    const nextFeedSignature = `${activeViewMode}|${activeFilter}|${activeNewsSector}|${chSig}|${isHottiesAgeVerified() ? 'hotties18ok' : 'hotties18lock'}|${newsSortMode}|${newsDateSortOrder}|${qLower}|${viewerKey}|${pendingDeleteConfirmId || ''}|` +
+    const newsSig = isNewsActiveView ? `|n${aiNewsLastUpdated || 0}` : '';
+    const nextFeedSignature = `${activeViewMode}|${activeFilter}|${activeNewsSector}|${chSig}${newsSig}|${isHottiesAgeVerified() ? 'hotties18ok' : 'hotties18lock'}|${newsSortMode}|${newsDateSortOrder}|${qLower}|${viewerKey}|${pendingDeleteConfirmId || ''}|` +
       filtered.map(p => `${p.id}:${p.editedAt || ''}:${isPostPinned(p.id) ? 1 : 0}:${(p.body || '').length}:${(p.title || '').length}`).join(',');
 
     // Seamless in-place update when only likes, votes, stars, comments changed

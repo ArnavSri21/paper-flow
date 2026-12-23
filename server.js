@@ -1015,10 +1015,22 @@ function parseRssOrAtomItems(xmlText, sourceName, defaultTopic = '', defaultCate
     const extractedImage = isReliableNewsImageUrl(candidateImage) ? candidateImage : '';
 
     const dateRaw =
-      (block.match(/<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i) ||
+      (block.match(/<(?:pubDate|published|updated|dc:date)[^>]*>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/(?:pubDate|published|updated|dc:date)>/i) ||
+        block.match(/<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i) ||
         [])[1] || '';
-    const parsedPubMs = Date.parse(dateRaw.trim()) || Date.now();
-    const pubMs = parsedPubMs > Date.now() + 60000 ? Date.now() : parsedPubMs;
+    const itemIdx = items.length;
+    const rawParsed = dateRaw.trim() ? Date.parse(dateRaw.trim()) : NaN;
+    const nowMs = Date.now();
+    let pubMs;
+    if (!Number.isFinite(rawParsed) || rawParsed <= 0) {
+      // Undated feed item: stagger behind dated breaking stories so it doesn't pin permanently at #1
+      pubMs = nowMs - (itemIdx + 6) * 45 * 60 * 1000;
+    } else if (rawParsed > nowMs + 5 * 60 * 1000) {
+      // Mislabelled timezone ahead of current UTC time: place sensibly behind genuinely fresh stories
+      pubMs = nowMs - (itemIdx + 4) * 30 * 60 * 1000;
+    } else {
+      pubMs = rawParsed;
+    }
 
     if (pubMs < cutoffTs) continue;
 
@@ -1581,6 +1593,7 @@ const DEFAULT_RELIABLE_RSS_FEEDS = [
   { id: 'def_variety', name: 'Variety Hollywood', url: 'https://variety.com/feed/', defaultTopic: 'Hollywood Cinema', categoryKey: 'hollywood', isDefault: true },
   { id: 'def_thr', name: 'The Hollywood Reporter', url: 'https://www.hollywoodreporter.com/feed/', defaultTopic: 'Hollywood Cinema', categoryKey: 'hollywood', isDefault: true },
   // Bollywood Cinema
+  { id: 'def_indianexpress_bollywood', name: 'Indian Express Bollywood', url: 'https://indianexpress.com/section/entertainment/bollywood/feed/', defaultTopic: 'Bollywood Cinema', categoryKey: 'bollywood', isDefault: true },
   { id: 'def_bollywoodhungama', name: 'Bollywood Hungama', url: 'https://www.bollywoodhungama.com/rss/news.xml', defaultTopic: 'Bollywood Cinema', categoryKey: 'bollywood', isDefault: true },
   { id: 'def_gnews_bollywood', name: 'Bollywood Wire', url: 'https://news.google.com/rss/search?q=(Bollywood+movie+OR+Shah+Rukh+Khan+OR+Ranbir+Kapoor+OR+Hindi+cinema)+when:7d&hl=en-IN&gl=IN&ceid=IN:en', defaultTopic: 'Bollywood Cinema', categoryKey: 'bollywood', isDefault: true },
   // Marvel & MCU (verified live feeds replacing 404 collider feed)

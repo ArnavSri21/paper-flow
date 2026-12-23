@@ -8284,7 +8284,26 @@
 
 <!-- Firebase SDK (modular via CDN) -->
 <script type="module">
-  import { animate as fmAnimate, stagger as fmStagger } from "/vendor/framer-motion.js";
+  // Load Framer Motion lazily & non-blockingly so a missing/unreachable vendor script never prevents Firebase or the app from booting
+  let fmAnimate = null;
+  let fmStagger = null;
+  (async function loadFramerMotionOptional() {
+    const candidates = ['./vendor/framer-motion.js', '/vendor/framer-motion.js', '/public/vendor/framer-motion.js'];
+    for (const url of candidates) {
+      try {
+        const mod = await import(url);
+        if (mod && typeof mod.animate === 'function' && typeof mod.stagger === 'function') {
+          fmAnimate = mod.animate;
+          fmStagger = mod.stagger;
+          if (window.pfFramerMotion) {
+            window.pfFramerMotion.animate = fmAnimate;
+            window.pfFramerMotion.stagger = fmStagger;
+          }
+          return;
+        }
+      } catch (e) {}
+    }
+  })();
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getFirestore, collection, addDoc, onSnapshot,
@@ -8322,6 +8341,7 @@
   let isFirestoreQuotaExhausted = false;
   let unsubscribePostsSnapshot = null;
   let quotaCooldownRetryTimer = null;
+  let firestoreConnectWatchdog = null;
   let pendingDeleteConfirmTimer = null;
 
   function loadDeletedPostIdsSet() {
@@ -12318,8 +12338,34 @@
 
     const q = query(postsCol, orderBy("ts", "desc"), limit(500));
 
+    if (firestoreConnectWatchdog) {
+      clearTimeout(firestoreConnectWatchdog);
+      firestoreConnectWatchdog = null;
+    }
+    let receivedSnapshotForListener = false;
+    firestoreConnectWatchdog = setTimeout(() => {
+      firestoreConnectWatchdog = null;
+      if (receivedSnapshotForListener) return;
+      if (!allPosts || allPosts.length === 0) {
+        allPosts = loadInitialCachedBoardPosts();
+      }
+      const boardFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news').length;
+      if (boardFlowsCount > 0) {
+        setStatus('live', `Live — ${boardFlowsCount} flow${boardFlowsCount !== 1 ? 's' : ''} loaded (syncing…)`);
+      } else {
+        setStatus('live', 'Paper Flow — Ready (syncing…)');
+      }
+      loadServerBoardCacheFallback().catch(() => {});
+      if (typeof renderAll === 'function') renderAll();
+    }, 4500);
+
     unsubscribePostsSnapshot = onSnapshot(q,
     (snapshot) => {
+      receivedSnapshotForListener = true;
+      if (firestoreConnectWatchdog) {
+        clearTimeout(firestoreConnectWatchdog);
+        firestoreConnectWatchdog = null;
+      }
       const nextPosts = [];
       const nextLikes = {};
       const nextStars = {};
@@ -12764,6 +12810,11 @@
       renderAll();
     },
     (err) => {
+      receivedSnapshotForListener = true;
+      if (firestoreConnectWatchdog) {
+        clearTimeout(firestoreConnectWatchdog);
+        firestoreConnectWatchdog = null;
+      }
       const isQuota = isQuotaError(err);
 
       if (isQuota) {

@@ -3621,9 +3621,12 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .card, .card.card-enter-anim, .card.fm-card-scroll-reveal,
+    .fm-stagger-pending, .fm-stagger-active,
     .modal-window, .compose-modal-window, .share-modal-window, .about-window {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
+      opacity: 1 !important;
+      transform: none !important;
     }
   }
 
@@ -5836,19 +5839,20 @@
     opacity: 1 !important;
     transform: none !important;
   }
+  /* Framer Motion staggered entrance states (compositor-only, zero CSS transition collision) */
+  .fm-stagger-pending {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.978);
+    will-change: transform, opacity;
+  }
+  .fm-stagger-active {
+    transition: none !important;
+    animation: none !important;
+    will-change: transform, opacity;
+  }
   .fm-card-scroll-reveal,
   .card.card-enter-anim {
-    animation: fastCardAppear 0.14s cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  }
-  @keyframes fastCardAppear {
-    from {
-      opacity: 0.75;
-      transform: translate3d(0, 6px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
+    animation: none !important;
   }
   .screen-swipe-from-right,
   .screen-swipe-from-right-a,
@@ -7076,12 +7080,7 @@
   }
   .card:hover::after { opacity: 1; }
 
-  /* Staggered entrance for the first cards of a feed */
-  .card.card-enter-anim:nth-child(2) { animation-delay: 0.04s; }
-  .card.card-enter-anim:nth-child(3) { animation-delay: 0.08s; }
-  .card.card-enter-anim:nth-child(4) { animation-delay: 0.12s; }
-  .card.card-enter-anim:nth-child(5) { animation-delay: 0.16s; }
-  .card.card-enter-anim:nth-child(n+6) { animation-delay: 0.2s; }
+  /* Staggered card entrances are orchestrated by Framer Motion (fmAnimate + fmStagger) */
 
   /* Tag + title micro-interactions */
   .card-tag { transition: transform 0.2s var(--bubble-spring, ease), filter 0.2s ease; }
@@ -7850,6 +7849,7 @@
 
 <!-- Firebase SDK (modular via CDN) -->
 <script type="module">
+  import { animate as fmAnimate, stagger as fmStagger } from "/vendor/framer-motion.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getFirestore, collection, addDoc, onSnapshot,
@@ -8458,6 +8458,226 @@
   var activeShareSnapshotState = null;
   var lastStatsSig = '';
   var clientVerifiedTopicImageCache = new Map();
+
+  // ── FRAMER MOTION STAGGERED CARD ENTRANCE ENGINE ───────────────────────────
+  const fmActiveCardAnims = new WeakMap();
+  const fmSeenCardKeysByView = new Map();
+  let fmLastStaggerViewKey = '';
+  let fmScrollRevealObserver = null;
+  let fmPendingScrollBatch = [];
+  let fmScrollBatchRaf = 0;
+
+  function prefersReducedMotionClient() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clearFramerCardStyles(el) {
+    if (!el) return;
+    el.classList.remove('fm-stagger-pending', 'fm-stagger-active');
+    el.style.opacity = '';
+    el.style.transform = '';
+    el.style.willChange = '';
+  }
+
+  function animateFramerBatch(elements, { staggerStep = 0.055, startDelay = 0.015, yOffset = 22, fromScale = 0.976 } = {}) {
+    if (!elements || elements.length === 0) return;
+    if (prefersReducedMotionClient() || typeof fmAnimate !== 'function') {
+      elements.forEach(clearFramerCardStyles);
+      return;
+    }
+
+    const targets = elements.filter(el => el && el.isConnected);
+    if (targets.length === 0) return;
+
+    targets.forEach(el => {
+      const prev = fmActiveCardAnims.get(el);
+      if (prev && typeof prev.stop === 'function') {
+        try { prev.stop(); } catch (e) {}
+      }
+      el.classList.remove('fm-stagger-pending');
+      el.classList.add('fm-stagger-active');
+    });
+
+    try {
+      const controls = fmAnimate(
+        targets,
+        {
+          opacity: [0, 1],
+          y: [yOffset, 0],
+          scale: [fromScale, 1]
+        },
+        {
+          type: 'spring',
+          stiffness: 360,
+          damping: 30,
+          mass: 0.85,
+          delay: fmStagger(staggerStep, { startDelay })
+        }
+      );
+
+      targets.forEach(el => fmActiveCardAnims.set(el, controls));
+
+      const finishCleanup = () => {
+        targets.forEach(el => {
+          if (fmActiveCardAnims.get(el) === controls) {
+            fmActiveCardAnims.delete(el);
+            clearFramerCardStyles(el);
+          }
+        });
+      };
+
+      if (controls && controls.finished && typeof controls.finished.then === 'function') {
+        controls.finished.then(finishCleanup, finishCleanup);
+      } else {
+        setTimeout(finishCleanup, Math.ceil((startDelay + targets.length * staggerStep + 0.55) * 1000));
+      }
+    } catch (err) {
+      targets.forEach(clearFramerCardStyles);
+    }
+  }
+
+  function disconnectFramerScrollObserver() {
+    if (fmScrollRevealObserver) {
+      try { fmScrollRevealObserver.disconnect(); } catch (e) {}
+      fmScrollRevealObserver = null;
+    }
+    if (fmScrollBatchRaf) {
+      cancelAnimationFrame(fmScrollBatchRaf);
+      fmScrollBatchRaf = 0;
+    }
+    fmPendingScrollBatch = [];
+  }
+
+  function getFramerCardKey(el, fallbackIdx) {
+    if (!el) return String(fallbackIdx);
+    return (
+      el.getAttribute('data-post-id') ||
+      el.getAttribute('data-channel-slug') ||
+      el.getAttribute('data-media-id') ||
+      el.id ||
+      `card_${fallbackIdx}`
+    );
+  }
+
+  function scheduleFramerCardStagger(container, {
+    selector = '.card',
+    viewKey = '',
+    staggerStep = 0.055,
+    startDelay = 0.015,
+    yOffset = 22,
+    fromScale = 0.976,
+    forceAll = false
+  } = {}) {
+    if (!container) return;
+    const allCards = Array.from(container.querySelectorAll(selector));
+    if (allCards.length === 0) return;
+
+    const resolvedViewKey = String(viewKey || 'default');
+    const isViewChange = forceAll || resolvedViewKey !== fmLastStaggerViewKey;
+
+    if (isViewChange) {
+      disconnectFramerScrollObserver();
+      fmLastStaggerViewKey = resolvedViewKey;
+      fmSeenCardKeysByView.set(resolvedViewKey, new Set());
+    }
+
+    let seenSet = fmSeenCardKeysByView.get(resolvedViewKey);
+    if (!seenSet) {
+      seenSet = new Set();
+      fmSeenCardKeysByView.set(resolvedViewKey, seenSet);
+    }
+
+    if (prefersReducedMotionClient() || typeof fmAnimate !== 'function') {
+      allCards.forEach((el, idx) => {
+        seenSet.add(getFramerCardKey(el, idx));
+        clearFramerCardStyles(el);
+      });
+      return;
+    }
+
+    const cardsToAnimate = [];
+    allCards.forEach((el, idx) => {
+      const key = getFramerCardKey(el, idx);
+      if (isViewChange || !seenSet.has(key)) {
+        cardsToAnimate.push({ el, key });
+      } else {
+        clearFramerCardStyles(el);
+      }
+    });
+
+    if (cardsToAnimate.length === 0) return;
+
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const immediateBatch = [];
+    const deferredBatch = [];
+
+    cardsToAnimate.forEach(({ el, key }) => {
+      const rect = el.getBoundingClientRect();
+      const isNearViewport = rect.top < vh + 110 && rect.bottom > -60;
+      if (isNearViewport && immediateBatch.length < 10) {
+        seenSet.add(key);
+        immediateBatch.push(el);
+      } else if (rect.top <= -60) {
+        // Already scrolled past above viewport — keep instantly visible with no flash
+        seenSet.add(key);
+        clearFramerCardStyles(el);
+      } else {
+        deferredBatch.push({ el, key });
+      }
+    });
+
+    if (immediateBatch.length > 0) {
+      animateFramerBatch(immediateBatch, { staggerStep, startDelay, yOffset, fromScale });
+    }
+
+    if (deferredBatch.length > 0 && typeof IntersectionObserver !== 'undefined') {
+      if (!fmScrollRevealObserver) {
+        fmScrollRevealObserver = new IntersectionObserver((entries) => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target;
+            fmScrollRevealObserver.unobserve(target);
+            const k = target.dataset.fmRevealKey;
+            if (k && seenSet) seenSet.add(k);
+            fmPendingScrollBatch.push(target);
+          });
+          if (fmPendingScrollBatch.length > 0 && !fmScrollBatchRaf) {
+            fmScrollBatchRaf = requestAnimationFrame(() => {
+              const batch = fmPendingScrollBatch.splice(0, fmPendingScrollBatch.length);
+              fmScrollBatchRaf = 0;
+              animateFramerBatch(batch, {
+                staggerStep: Math.min(staggerStep, 0.045),
+                startDelay: 0,
+                yOffset: Math.min(yOffset, 18),
+                fromScale
+              });
+            });
+          }
+        }, { rootMargin: '90px 0px 90px 0px', threshold: 0.01 });
+      }
+
+      deferredBatch.forEach(({ el, key }) => {
+        el.dataset.fmRevealKey = key;
+        el.classList.add('fm-stagger-pending');
+        fmScrollRevealObserver.observe(el);
+      });
+    } else if (deferredBatch.length > 0) {
+      deferredBatch.forEach(({ el, key }) => {
+        seenSet.add(key);
+        clearFramerCardStyles(el);
+      });
+    }
+  }
+
+  window.pfFramerMotion = {
+    animate: fmAnimate,
+    stagger: fmStagger,
+    scheduleCardStagger: scheduleFramerCardStagger
+  };
   var assignedCardBannerByPostId = new Map();
   var usedFallbackBannerUrls = new Set();
 
@@ -8836,7 +9056,7 @@
         ? `background-image:url('${esc(ch.coverImage)}');`
         : `background:${ch.coverGradient || ch.accent || '#c84b2f'};`;
       return `
-        <div class="channel-dir-card" onclick="openPublicChannel('${esc(ch.slug)}', 'posts')">
+        <div class="channel-dir-card" data-channel-slug="${esc(ch.slug)}" onclick="openPublicChannel('${esc(ch.slug)}', 'posts')">
           <div class="channel-dir-cover" style="${coverStyle}"></div>
           <div class="channel-dir-body">
             <div class="channel-dir-top">
@@ -8870,6 +9090,15 @@
         feedCount.textContent = `${matchingChannels.length} public channel${matchingChannels.length !== 1 ? 's' : ''}`;
       }
       grid.innerHTML = buildChannelDirectoryCardsHTML(matchingChannels);
+      scheduleFramerCardStagger(grid, {
+        selector: '.channel-dir-card',
+        viewKey: `channels|${q}`,
+        staggerStep: 0.042,
+        startDelay: 0.01,
+        yOffset: 16,
+        fromScale: 0.978,
+        forceAll: true
+      });
       return;
     }
     renderFeed();
@@ -16573,6 +16802,14 @@
 
       wrap.appendChild(grid);
       feed.replaceChildren(wrap);
+      scheduleFramerCardStagger(grid, {
+        selector: '.channel-dir-card',
+        viewKey: `channels|${dirQ}`,
+        staggerStep: 0.048,
+        startDelay: 0.015,
+        yOffset: 18,
+        fromScale: 0.976
+      });
       return;
     }
 
@@ -16653,9 +16890,10 @@
         } else {
           const grid = document.createElement('div');
           grid.className = 'channel-media-grid';
-          mediaPosts.forEach(mp => {
+          mediaPosts.forEach((mp, mIdx) => {
             const tile = document.createElement('div');
             tile.className = 'channel-media-tile';
+            tile.setAttribute('data-media-id', mp.id || `media_${mIdx}`);
             tile.onclick = () => openLightbox(mp.imageUrl);
             tile.innerHTML = `
               <img src="${esc(mp.imageUrl)}" alt="${esc(mp.title || 'Channel photo')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
@@ -16732,6 +16970,25 @@
       }
 
       feed.replaceChildren(frag);
+      if (activeChannelTab === 'media') {
+        scheduleFramerCardStagger(feed, {
+          selector: '.channel-media-tile',
+          viewKey: `channel|${ch.slug}|media|${qLower}`,
+          staggerStep: 0.04,
+          startDelay: 0.015,
+          yOffset: 16,
+          fromScale: 0.962
+        });
+      } else if (activeChannelTab === 'posts') {
+        scheduleFramerCardStagger(feed, {
+          selector: '.card',
+          viewKey: `channel|${ch.slug}|posts|${activeBoardSort}|${qLower}`,
+          staggerStep: 0.055,
+          startDelay: 0.015,
+          yOffset: 22,
+          fromScale: 0.976
+        });
+      }
       return;
     }
 
@@ -17024,6 +17281,15 @@
       fragment.appendChild(card);
     });
     feed.replaceChildren(fragment);
+    scheduleFramerCardStagger(feed, {
+      selector: '.card',
+      viewKey: `${activeViewMode}|${activeFilter}|${activeBoardScope}|${activeBoardSort}|${activeNewsSector}|${newsSortMode}|${qLower}`,
+      staggerStep: 0.055,
+      startDelay: 0.015,
+      yOffset: 22,
+      fromScale: 0.976,
+      forceAll: animateThisRender
+    });
 
     // Pre-warm the opposite column's DOM cards during idle time so switching Board <-> News is <1ms
     scheduleIdleCardPrewarm();
@@ -17247,18 +17513,15 @@
     const cached = cardDomCache.get(post.id);
     if (cached && cached.sig === cardSig && cached.el && (!cached.el.parentElement || cached.el.parentElement.id === 'feed')) {
       const reusedDiv = cached.el;
-      reusedDiv.className = baseCardClass + (animateCard && i < 5 ? ' card-enter-anim' : '');
-      reusedDiv.style.animationDelay = (animateCard && i < 5) ? `${i * 0.018}s` : '';
+      reusedDiv.className = baseCardClass;
+      reusedDiv.style.animationDelay = '';
       return reusedDiv;
     }
 
     const div = document.createElement('div');
     div.id = `card-${post.id}`;
     div.setAttribute('data-post-id', post.id);
-    div.className = baseCardClass + (animateCard && i < 5 ? ' card-enter-anim' : '');
-    if (animateCard && i < 5) {
-      div.style.animationDelay = `${i * 0.018}s`;
-    }
+    div.className = baseCardClass;
 
     const displayBody = post.hasEmptyBody ? '' : (isAiNewsCard ? cleanRoboticNewsBodyClient(post.body || '') : (post.body || ''));
     const aiSplit = isAiNewsCard ? splitAiNewsIntroAndFull(displayBody) : null;

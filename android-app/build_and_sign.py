@@ -1495,6 +1495,14 @@ def build_apk():
             dst_f = os.path.join(work_dir, 'assets', 'www', fname)
             os.makedirs(os.path.dirname(dst_f), exist_ok=True)
             shutil.copyfile(src_f, dst_f)
+    vendor_fm = os.path.join(ROOT_DIR, 'public', 'vendor', 'framer-motion.js')
+    stale_mjs = os.path.join(work_dir, 'assets', 'www', 'vendor', 'framer-motion.mjs')
+    if os.path.exists(stale_mjs):
+        os.remove(stale_mjs)
+    if os.path.exists(vendor_fm):
+        dst_fm = os.path.join(work_dir, 'assets', 'www', 'vendor', 'framer-motion.js')
+        os.makedirs(os.path.dirname(dst_fm), exist_ok=True)
+        shutil.copyfile(vendor_fm, dst_fm)
     compact_icon = os.path.join(ROOT_DIR, 'pwa-192x192.png')
     if os.path.exists(compact_icon):
         for icon_target in ['pwa-512x512.png', 'pwa-maskable-512x512.png']:

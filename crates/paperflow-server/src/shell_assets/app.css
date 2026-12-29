@@ -7555,3 +7555,277 @@
     gap: 0.32rem;
     margin-top: 0.35rem;
   }
+
+  /* ── v1.0.9: Paper Messages Typing Indicator & Read Receipts ─────────────── */
+  .pm-ticks-sent {
+    opacity: 0.72;
+    font-size: 0.62rem;
+    font-family: var(--mono);
+  }
+  .pm-ticks-seen {
+    color: #0ea5e9;
+    font-weight: 700;
+    font-size: 0.62rem;
+    font-family: var(--mono);
+  }
+  body.dark-mode .pm-ticks-seen { color: #38bdf8; }
+  .pm-typing-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    align-self: flex-start;
+    margin: 0.25rem 0 0.35rem;
+    padding: 0.38rem 0.72rem;
+    border-radius: 14px 14px 14px 4px;
+    background: var(--paper-alt, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--line);
+    color: var(--ink-muted);
+    font-family: var(--mono);
+    font-size: 0.69rem;
+    animation: pfViewEnter 0.18s ease-out;
+  }
+  body.dark-mode .pm-typing-indicator {
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .pm-typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .pm-typing-dots i {
+    display: block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent, #c84b2f);
+    opacity: 0.4;
+    animation: pfTypingPulse 1.1s infinite ease-in-out;
+  }
+  .pm-typing-dots i:nth-child(2) { animation-delay: 0.18s; }
+  .pm-typing-dots i:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes pfTypingPulse {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+    40% { transform: translateY(-3px); opacity: 1; }
+  }
+
+  /* ── v1.0.9: Instant Skeleton Loaders & Smooth Tab Transitions ─────────── */
+  .pf-view-enter {
+    animation: pfViewEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes pfViewEnter {
+    from { opacity: 0; transform: translate3d(0, 8px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+  .pf-skeleton-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 0.4rem;
+  }
+  .pf-skel-card {
+    background: var(--card, #fff);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 1rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .pf-skel-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.2rem;
+  }
+  .pf-skel-head-lines {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .pf-skel-circle,
+  .pf-skel-line,
+  .pf-skel-pill {
+    position: relative;
+    overflow: hidden;
+    background: rgba(120, 110, 95, 0.13);
+    border-radius: 6px;
+  }
+  body.dark-mode .pf-skel-circle,
+  body.dark-mode .pf-skel-line,
+  body.dark-mode .pf-skel-pill {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .pf-skel-circle::after,
+  .pf-skel-line::after,
+  .pf-skel-pill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+    animation: pfSkelShimmer 1.25s infinite;
+  }
+  body.dark-mode .pf-skel-circle::after,
+  body.dark-mode .pf-skel-line::after,
+  body.dark-mode .pf-skel-pill::after {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  }
+  @keyframes pfSkelShimmer {
+    100% { transform: translateX(100%); }
+  }
+  .pf-skel-circle { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+  .pf-skel-line { display: block; height: 11px; }
+  .pf-skel-line.sm { height: 8px; }
+  .pf-skel-line.lg { height: 15px; }
+  .pf-skel-line.w-25 { width: 25%; }
+  .pf-skel-line.w-40 { width: 40%; }
+  .pf-skel-line.w-70 { width: 70%; }
+  .pf-skel-line.w-85 { width: 85%; }
+  .pf-skel-line.w-100 { width: 100%; }
+  .pf-skel-foot { display: flex; gap: 0.45rem; margin-top: 0.25rem; }
+  .pf-skel-pill { width: 64px; height: 22px; border-radius: 999px; }
+
+  /* ── v1.0.9: Inline News & Bookmarks Search ────────────────────────────── */
+  .pf-inline-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    margin-top: 0.45rem;
+  }
+  .pf-inline-search-input {
+    width: 100%;
+    padding: 0.46rem 2.1rem 0.46rem 0.78rem;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--card, #fff);
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .pf-inline-search-input:focus {
+    border-color: var(--accent, #c84b2f);
+  }
+  .pf-inline-search-clear {
+    position: absolute;
+    right: 0.45rem;
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+    font-size: 0.78rem;
+    padding: 0.15rem 0.35rem;
+    border-radius: 6px;
+  }
+
+  /* ── v1.0.9: Trending Channels & Creator Karma Leaderboard ─────────────── */
+  .pf-leaderboard-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 0.85rem;
+    margin: 0.75rem 0 0.9rem;
+    padding: 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--card, #fff);
+  }
+  .pf-lb-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .pf-lb-heading {
+    font-family: var(--mono);
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    padding: 0 0.15rem;
+  }
+  .pf-lb-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+  }
+  .pf-lb-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.42rem 0.52rem;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: rgba(120, 110, 95, 0.05);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  body.dark-mode .pf-lb-row {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .pf-lb-row:hover {
+    border-color: var(--accent, #c84b2f);
+    transform: translateY(-1px);
+  }
+  .pf-lb-rank {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    width: 1.45rem;
+    flex-shrink: 0;
+  }
+  .pf-lb-icon,
+  .pf-lb-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #fff;
+    background: var(--accent, #c84b2f);
+    flex-shrink: 0;
+  }
+  .pf-lb-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .pf-lb-info strong {
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-lb-info span {
+    font-size: 0.66rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-lb-score {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+  .pf-lb-score.is-karma {
+    color: var(--accent, #c84b2f);
+  }
+  .pf-lb-mini-badge {
+    font-size: 0.68rem;
+    color: #0ea5e9;
+  }
+

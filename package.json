@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "./bin/paperflow-server",
     "start": "./bin/paperflow-server",
-    "build": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && test -f ./wasm/paperflow_web.wasm && test -f ./public/wasm/paperflow_web.wasm",
-    "lint": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && ./bin/paperflow-server --emit-js > /tmp/pf_lint.mjs && node --check /tmp/pf_lint.mjs && rm -f /tmp/pf_lint.mjs"
+    "build": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && ./bin/paperflow-server --emit-shell > index.html && test -f ./wasm/paperflow_web.wasm && test -f ./public/wasm/paperflow_web.wasm",
+    "lint": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && test -s index.html && ./bin/paperflow-server --emit-js > /tmp/pf_lint.mjs && node --check /tmp/pf_lint.mjs && rm -f /tmp/pf_lint.mjs"
   }
 }

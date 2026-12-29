@@ -389,6 +389,14 @@
   let autoRemovedPostIds = new Set(); // postIds already auto-removed after >3 reports
   let msgRequestsByPair = {}; // pairKey -> { docId, pairKey, fromUser, fromDisplay, toUser, toDisplay, status, blockedBy, encryptedNote, updatedAt }
   let paperMessagesByPair = {}; // pairKey -> Array<{ docId, pairKey, fromUser, fromDisplay, toUser, toDisplay, encryptedBody, isRequestNote, createdAt }>
+  let pmTypingByPair = {};      // pairKey -> { [userLower]: updatedAt }
+  let pmReceiptsByPair = {};    // pairKey -> { [userLower]: lastReadAt }
+  let _pmLastTypingEmitAt = 0;
+  let _pmTypingClearTimer = null;
+  let _pmLastReadSentByPair = {};
+  let inlineNewsSearch = '';
+  let inlineBookmarkSearch = '';
+  let _lastRenderedViewKey = '';
   let decryptedTextCache = {}; // docId -> plaintext string
   let activeChatPeerLower = null; // currently selected usernameLower in Paper Messages
   let activePmTab = 'chats'; // 'chats' | 'requests' | 'users'
@@ -4719,6 +4727,8 @@
       const nextBadges = {};
       const nextBmFolders = {};
       const nextNewsPrefs = {};
+      const nextPmTyping = {};
+      const nextPmReceipts = {};
 
       function registerUserInDirectory(uLowerRaw, displayRaw, avatarRaw, bioRaw) {
         const uLower = String(uLowerRaw || '').trim().toLowerCase();
@@ -4896,6 +4906,31 @@
             };
             nextPaperMessages[pk].push(msgObj);
             queueDecryptPaperRecord(id, data.body || '', data.fromUser, data.toUser);
+          }
+          return;
+        }
+
+        // 7b. Paper Messages Typing Indicator Record
+        if (id.startsWith('__pmtyping__') || data.docType === 'pm_typing') {
+          const pk = String(data.pairKey || '').trim();
+          const u = String(data.userLower || '').trim().toLowerCase();
+          if (pk && u) {
+            if (!nextPmTyping[pk]) nextPmTyping[pk] = {};
+            if (data.isTyping && (Number(data.updatedAt) || 0) > Date.now() - 10000) {
+              nextPmTyping[pk][u] = Number(data.updatedAt) || 0;
+            }
+          }
+          return;
+        }
+
+        // 7c. Paper Messages Read Receipt Record
+        if (id.startsWith('__pmread__') || data.docType === 'pm_receipt') {
+          const pk = String(data.pairKey || '').trim();
+          const u = String(data.userLower || '').trim().toLowerCase();
+          const lr = Number(data.lastReadAt) || 0;
+          if (pk && u && lr > 0) {
+            if (!nextPmReceipts[pk]) nextPmReceipts[pk] = {};
+            nextPmReceipts[pk][u] = Math.max(nextPmReceipts[pk][u] || 0, lr);
           }
           return;
         }
@@ -5298,6 +5333,11 @@
       reportsByPost = nextReports;
       msgRequestsByPair = nextMsgRequests;
       paperMessagesByPair = nextPaperMessages;
+      pmTypingByPair = nextPmTyping;
+      pmReceiptsByPair = nextPmReceipts;
+      if (activeViewMode === 'messages' && activeChatPeerLower && currentUser) {
+        renderPaperMessagesUI();
+      }
 
       // Sync starred flows across website, phone storage archive, and Android APK without wiping phone storage
       const myActorKey = getCurrentActorKey();
@@ -8153,6 +8193,9 @@
         createdAt: Date.now()
       });
 
+      // Clear typing indicator immediately on send
+      emitPmTypingState(peerLower, false);
+
       window.__pmForceScrollBottom = true;
       renderPaperMessagesUI();
       setTimeout(() => {
@@ -8164,6 +8207,124 @@
       showToast('Failed to send encrypted message.');
     }
   };
+
+  function emitPmTypingState(peerLower, isTyping) {
+    if (!currentUser || !currentUser.usernameLower || !peerLower) return;
+    const me = currentUser.usernameLower;
+    const pairKey = getConversationPairKey(me, peerLower);
+    const now = Date.now();
+    if (isTyping && now - _pmLastTypingEmitAt < 2400) return;
+    _pmLastTypingEmitAt = isTyping ? now : 0;
+    const docId = `__pmtyping__${pairKey}__${sanitizeFirestoreDocSegment(me, 32)}`;
+    safeFirestoreSet(docId, {
+      docType: 'pm_typing',
+      pairKey,
+      userLower: me,
+      isTyping: Boolean(isTyping),
+      updatedAt: now
+    });
+  }
+
+  window.handlePmComposerTyping = function (peerLower, val) {
+    const hasText = Boolean(String(val || '').trim());
+    if (_pmTypingClearTimer) clearTimeout(_pmTypingClearTimer);
+    if (hasText) {
+      emitPmTypingState(peerLower, true);
+      _pmTypingClearTimer = setTimeout(() => {
+        emitPmTypingState(peerLower, false);
+      }, 3800);
+    } else {
+      emitPmTypingState(peerLower, false);
+    }
+  };
+
+  function markPmThreadSeen(pairKey, peerLower, messages) {
+    if (!currentUser || !currentUser.usernameLower || !pairKey || !Array.isArray(messages) || !messages.length) return;
+    const me = currentUser.usernameLower;
+    let latestIncoming = 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].fromUser === peerLower) {
+        latestIncoming = Math.max(latestIncoming, Number(messages[i].createdAt) || 0);
+        break;
+      }
+    }
+    if (!latestIncoming) return;
+    const already = Math.max(
+      Number(pmReceiptsByPair[pairKey]?.[me] || 0),
+      Number(_pmLastReadSentByPair[pairKey] || 0)
+    );
+    if (latestIncoming <= already) return;
+    _pmLastReadSentByPair[pairKey] = latestIncoming;
+    if (!pmReceiptsByPair[pairKey]) pmReceiptsByPair[pairKey] = {};
+    pmReceiptsByPair[pairKey][me] = latestIncoming;
+    const docId = `__pmread__${pairKey}__${sanitizeFirestoreDocSegment(me, 32)}`;
+    safeFirestoreSet(docId, {
+      docType: 'pm_receipt',
+      pairKey,
+      userLower: me,
+      lastReadAt: latestIncoming,
+      updatedAt: Date.now()
+    });
+  }
+
+  window.handleInlineNewsSearch = function (val) {
+    inlineNewsSearch = String(val || '');
+    const feedEl = document.getElementById('feed');
+    if (feedEl) feedEl.dataset.feedSignature = '';
+    renderFeed();
+    const inp = document.getElementById('inlineNewsSearchInput');
+    if (inp) { inp.focus(); const len = inp.value.length; try { inp.setSelectionRange(len, len); } catch (_) {} }
+  };
+
+  window.handleInlineBookmarkSearch = function (val) {
+    inlineBookmarkSearch = String(val || '');
+    const feedEl = document.getElementById('feed');
+    if (feedEl) feedEl.dataset.feedSignature = '';
+    renderFeed();
+    const inp = document.getElementById('inlineBookmarkSearchInput');
+    if (inp) { inp.focus(); const len = inp.value.length; try { inp.setSelectionRange(len, len); } catch (_) {} }
+  };
+
+  function buildTrendingLeaderboardHTML() {
+    const chItems = [...(publicChannelsList || [])]
+      .map(ch => ({
+        slug: String(ch.slug || ''),
+        name: String(ch.name || ch.slug || ''),
+        icon: String(ch.icon || '✦'),
+        accent: String(ch.accent || '#c84b2f'),
+        members: Number(ch.memberCount) || 0,
+        posts: getPostsForPublicChannel(ch.slug).length
+      }))
+      .sort((a, b) => (b.posts * 12 + b.members) - (a.posts * 12 + a.members))
+      .slice(0, 5);
+
+    const creatorSet = new Set();
+    (allPosts || []).forEach(p => {
+      if (p && !p.isAiNews && p.authorUsername) creatorSet.add(String(p.authorUsername).toLowerCase());
+    });
+    Object.keys(usersDirectory || {}).forEach(u => { if (u) creatorSet.add(u); });
+    const crItems = Array.from(creatorSet).map(uLower => {
+      const stats = computeUserKarmaAndStats(uLower);
+      const dir = usersDirectory[uLower] || {};
+      return {
+        username: dir.username || uLower,
+        usernameLower: uLower,
+        karma: stats.karma,
+        flows: stats.flows,
+        followers: Number(creatorFollowerCountsMap[uLower] || 0),
+        verified: Boolean(verifiedUsersMap[uLower]),
+        isDev: isDeveloperUser(uLower)
+      };
+    }).filter(c => c.karma > 0 || c.flows > 0)
+      .sort((a, b) => b.karma - a.karma)
+      .slice(0, 5);
+
+    if (_pfWasm) {
+      const w = pfWasmCall('leaderboard_html', JSON.stringify({ channels: chItems, creators: crItems }));
+      if (w) return w;
+    }
+    return '';
+  }
 
   window.renderPaperMessagesUI = function () {
     const shell = document.getElementById('paperMessagesShell');
@@ -8431,12 +8592,34 @@
     const wasNearBottom = prevArea ? (prevArea.scrollHeight - prevArea.scrollTop - prevArea.clientHeight < 120) : true;
     const prevScrollTop = prevArea ? prevArea.scrollTop : null;
 
+    const peerLastReadAt = Number(pmReceiptsByPair[pairKey]?.[peerLower] || 0);
+    const peerTypingTs = Number(pmTypingByPair[pairKey]?.[peerLower] || 0);
+    const isPeerTyping = Boolean(peerTypingTs && Date.now() - peerTypingTs < 6500);
+    if (!isBlocked) {
+      markPmThreadSeen(pairKey, peerLower, messages);
+    }
+
     const bubblesHTML = messages.map(m => {
       const isOutgoing = m.fromUser === me;
       const text = decryptedTextCache[m.docId] !== undefined ? decryptedTextCache[m.docId] : '🔒 Decrypting…';
       const timeLabel = m.createdAt
         ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
+      const isSeen = Boolean(isOutgoing && peerLastReadAt >= (Number(m.createdAt) || 0));
+      const seenLabel = (isSeen && peerLastReadAt)
+        ? new Date(peerLastReadAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
+      if (_pfWasm) {
+        const w = pfWasmCall('msg_bubble_html', JSON.stringify({
+          isOutgoing,
+          isSeen,
+          isRequestNote: Boolean(m.isRequestNote),
+          text,
+          timeLabel,
+          seenLabel
+        }));
+        if (w) return w;
+      }
       return `
         <div class="pm-bubble-row ${isOutgoing ? 'outgoing' : 'incoming'}">
           <div class="pm-bubble">
@@ -8444,12 +8627,15 @@
             <div>${esc(text)}</div>
             <div class="pm-bubble-meta">
               <span>${timeLabel}</span>
-              ${isOutgoing ? `<span class="pm-ticks">✓✓</span>` : ''}
+              ${isOutgoing ? (isSeen ? `<span class="pm-ticks pm-ticks-seen">✓✓ Seen</span>` : `<span class="pm-ticks pm-ticks-sent">✓ Sent</span>`) : ''}
             </div>
           </div>
         </div>
       `;
     }).join('');
+    const typingHTML = isPeerTyping
+      ? (pfWasmCall('typing_bar_html', peerName) || `<div class="pm-typing-indicator">@${esc(peerName)} is typing…</div>`)
+      : '';
 
     let incomingApprovalBoxHTML = '';
     if (!isBlocked && !unlocked && reqRecord && reqRecord.status === 'pending' && reqRecord.toUser === me) {
@@ -8487,6 +8673,7 @@
             placeholder="Message @${esc(peerName)} as @${esc(currentUser.username)} (AES-256 encrypted)…"
             maxlength="2000"
             value="${esc(prevMsgDraft)}"
+            oninput="handlePmComposerTyping('${esc(peerLower)}', this.value)"
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendEncryptedChatMessage('${esc(peerLower)}');}"
           />
           <button type="button" class="btn-pm-send" onclick="sendEncryptedChatMessage('${esc(peerLower)}')" title="Send Encrypted Message">➤</button>
@@ -8569,6 +8756,7 @@
           Your username <strong>@${esc(currentUser.username)}</strong> is constant.
         </div>
         ${bubblesHTML}
+        ${typingHTML}
         ${incomingApprovalBoxHTML}
       </div>
 
@@ -10388,6 +10576,17 @@
           <button type="button" class="btn-ai-sort-mode ${newsCustomizeOpen ? 'active' : ''}" onclick="toggleNewsCustomizePanel()">⚙ Categories</button>
         </div>
       </div>
+      <div class="pf-inline-search-wrap">
+        <input
+          type="text"
+          id="inlineNewsSearchInput"
+          class="pf-inline-search-input"
+          placeholder="Search headlines, sources, or topics…"
+          value="${esc(inlineNewsSearch)}"
+          oninput="handleInlineNewsSearch(this.value)"
+        />
+        ${inlineNewsSearch ? `<button type="button" class="pf-inline-search-clear" onclick="handleInlineNewsSearch('')" aria-label="Clear news search">✕</button>` : ''}
+      </div>
       ${customizePanelHTML}
     `;
     return bar;
@@ -10428,6 +10627,13 @@
     if (searchBubble) searchBubble.style.display = 'inline-flex';
     if (quickSwitcher) {
       quickSwitcher.style.display = (activeViewMode === 'board') ? 'flex' : 'none';
+    }
+    const nextViewKey = `${activeViewMode}|${activeFilter}|${activeNewsSector}`;
+    if (feed && _lastRenderedViewKey !== nextViewKey) {
+      _lastRenderedViewKey = nextViewKey;
+      feed.classList.remove('pf-view-enter');
+      void feed.offsetWidth;
+      feed.classList.add('pf-view-enter');
     }
 
     // MODE 6: DEVELOPER REPORTS MODERATION SECTION (MARVELIST ONLY)
@@ -10684,6 +10890,13 @@
           </div>
         </div>
       `;
+
+      const lbHTML = buildTrendingLeaderboardHTML();
+      if (lbHTML) {
+        const lbWrap = document.createElement('div');
+        lbWrap.innerHTML = lbHTML;
+        wrap.appendChild(lbWrap);
+      }
 
       const grid = document.createElement('div');
       grid.id = 'channelDirectoryGrid';
@@ -10972,6 +11185,21 @@
       if (activeBookmarkFolder && activeBookmarkFolder !== 'all') {
         filtered = filtered.filter(p => (bookmarkFoldersState.map?.[p.id] || '') === activeBookmarkFolder);
       }
+      if (inlineBookmarkSearch.trim()) {
+        const bq = inlineBookmarkSearch.trim().toLowerCase();
+        if (_pfWasm) {
+          const w = pfWasmCall('filter_news', JSON.stringify({
+            q: bq,
+            folder: 'all',
+            items: filtered.map(p => ({ id: p.id, title: p.title || '', body: p.body || '', source: p.sourceName || p.alias || '', cat: getEffectivePostCategory(p) }))
+          }));
+          if (w) {
+            try { const allow = new Set(JSON.parse(w)); filtered = filtered.filter(p => allow.has(p.id)); } catch (_) {}
+          }
+        } else {
+          filtered = filtered.filter(p => matchesSearchQuery(p, bq));
+        }
+      }
     } else if (activeFilter === 'news') {
       if (activeNewsSector === 'hotties' && !isHottiesAgeVerified()) {
         openHottiesAgeVerificationModal();
@@ -11002,6 +11230,21 @@
       filtered = filtered.filter(p => doesPostMatchNewsSector(p, activeNewsSector));
       if (activeNewsSector === 'all_news' && hiddenNewsCategoriesSet && hiddenNewsCategoriesSet.size > 0) {
         filtered = filtered.filter(p => !hiddenNewsCategoriesSet.has(getRigidNewsCategoryKey(p)));
+      }
+      if (inlineNewsSearch.trim()) {
+        const nq = inlineNewsSearch.trim().toLowerCase();
+        if (_pfWasm) {
+          const w = pfWasmCall('filter_news', JSON.stringify({
+            q: nq,
+            folder: 'all',
+            items: filtered.map(p => ({ id: p.id, title: p.title || '', body: p.body || '', source: p.sourceName || p.alias || '', cat: getRigidNewsCategoryKey(p) }))
+          }));
+          if (w) {
+            try { const allow = new Set(JSON.parse(w)); filtered = filtered.filter(p => allow.has(p.id)); } catch (_) {}
+          }
+        } else {
+          filtered = filtered.filter(p => matchesSearchQuery(p, nq));
+        }
       }
     } else if (activeViewMode === 'board' && activeBoardScope === 'following') {
       // Following feed: flows from followed channels & followed creators + non-hotties news from followed topic channels
@@ -11041,42 +11284,76 @@
       });
     }
 
-    // Sort items (Reddit Hot/New/Top on Board, Personalized/Date on News)
-    filtered.sort((a, b) => {
-      if (activeViewMode === 'starred') {
-        const aSaved = starredPostsArchiveMap[a.id]?.starredAt || getPostTimestampMs(a);
-        const bSaved = starredPostsArchiveMap[b.id]?.starredAt || getPostTimestampMs(b);
-        return bSaved - aSaved;
+    // Sort items via compiled Rust/WASM engine (with JS fallback until WASM is ready)
+    const sortNow = Date.now();
+    const sortMode = activeViewMode === 'starred'
+      ? 'starred'
+      : (activeFilter === 'news'
+          ? (newsSortMode === 'personalized' ? 'news_personalized' : 'news_date')
+          : activeBoardSort);
+    let wasmSorted = false;
+    if (_pfWasm && filtered.length > 1) {
+      const wOrder = pfWasmCall('sort_posts', JSON.stringify({
+        mode: sortMode,
+        order: newsDateSortOrder || 'newest',
+        now: sortNow,
+        items: filtered.map(p => ({
+          id: p.id,
+          pinned: isPostPinned(p.id),
+          pinnedAt: pinnedPostsMap[p.id]?.pinnedAt || 0,
+          score: getPostVoteState(p).score,
+          comments: getPostCommentsList(p).length,
+          ts: getPostTimestampMs(p) || sortNow,
+          personal: Number(p.personalizedScore) || 0,
+          savedAt: starredPostsArchiveMap[p.id]?.starredAt || getPostTimestampMs(p) || sortNow
+        }))
+      }));
+      if (wOrder) {
+        try {
+          const orderedIds = JSON.parse(wOrder);
+          const byId = new Map(filtered.map(p => [p.id, p]));
+          filtered = orderedIds.map(id => byId.get(id)).filter(Boolean);
+          wasmSorted = true;
+        } catch (_) {}
       }
-      if (activeFilter !== 'news') {
-        const aPinned = isPostPinned(a.id);
-        const bPinned = isPostPinned(b.id);
-        if (aPinned && !bPinned) return -1;
-        if (!aPinned && bPinned) return 1;
-        if (aPinned && bPinned) {
-          return (pinnedPostsMap[b.id]?.pinnedAt || 0) - (pinnedPostsMap[a.id]?.pinnedAt || 0);
+    }
+    if (!wasmSorted) {
+      filtered.sort((a, b) => {
+        if (activeViewMode === 'starred') {
+          const aSaved = starredPostsArchiveMap[a.id]?.starredAt || getPostTimestampMs(a);
+          const bSaved = starredPostsArchiveMap[b.id]?.starredAt || getPostTimestampMs(b);
+          return bSaved - aSaved;
         }
-        if (activeViewMode === 'board') {
-          if (activeBoardSort === 'top') {
-            const vDiff = getPostVoteState(b).score - getPostVoteState(a).score;
-            if (vDiff !== 0) return vDiff;
-          } else if (activeBoardSort === 'hot') {
-            const hDiff = computeRedditHotScore(b) - computeRedditHotScore(a);
-            if (Math.abs(hDiff) > 0.001) return hDiff;
+        if (activeFilter !== 'news') {
+          const aPinned = isPostPinned(a.id);
+          const bPinned = isPostPinned(b.id);
+          if (aPinned && !bPinned) return -1;
+          if (!aPinned && bPinned) return 1;
+          if (aPinned && bPinned) {
+            return (pinnedPostsMap[b.id]?.pinnedAt || 0) - (pinnedPostsMap[a.id]?.pinnedAt || 0);
+          }
+          if (activeViewMode === 'board') {
+            if (activeBoardSort === 'top') {
+              const vDiff = getPostVoteState(b).score - getPostVoteState(a).score;
+              if (vDiff !== 0) return vDiff;
+            } else if (activeBoardSort === 'hot') {
+              const hDiff = computeRedditHotScore(b) - computeRedditHotScore(a);
+              if (Math.abs(hDiff) > 0.001) return hDiff;
+            }
           }
         }
-      }
-      if (activeFilter === 'news' && newsSortMode === 'personalized') {
-        const sDiff = (b.personalizedScore || 0) - (a.personalizedScore || 0);
-        if (Math.abs(sDiff) >= 8) return sDiff;
-      }
-      const aTime = getPostTimestampMs(a);
-      const bTime = getPostTimestampMs(b);
-      if (activeFilter === 'news' && newsDateSortOrder === 'oldest') {
-        return aTime - bTime;
-      }
-      return bTime - aTime;
-    });
+        if (activeFilter === 'news' && newsSortMode === 'personalized') {
+          const sDiff = (b.personalizedScore || 0) - (a.personalizedScore || 0);
+          if (Math.abs(sDiff) >= 8) return sDiff;
+        }
+        const aTime = getPostTimestampMs(a);
+        const bTime = getPostTimestampMs(b);
+        if (activeFilter === 'news' && newsDateSortOrder === 'oldest') {
+          return aTime - bTime;
+        }
+        return bTime - aTime;
+      });
+    }
 
     feedCount.textContent = activeFilter === 'news' && activeViewMode === 'board'
       ? `${filtered.length} curated brief${filtered.length !== 1 ? 's' : ''}`
@@ -11088,8 +11365,8 @@
 
     const viewerKey = currentUser ? currentUser.usernameLower : 'guest';
     const chSig = `${activeBoardScope}|${activeBoardSort}|${publicChannelsList.length}|${followedChannelsSet.size}|${followedUsersSet.size}`;
-    const newsSig = isNewsActiveView ? `|n${aiNewsLastUpdated || 0}|${newsCustomizeOpen ? 1 : 0}|${Array.from(hiddenNewsCategoriesSet).sort().join(',')}` : '';
-    const bmSig = activeViewMode === 'starred' ? `|bm${activeBookmarkFolder}:${bookmarkFoldersState.folders.join(',')}` : '';
+    const newsSig = isNewsActiveView ? `|n${aiNewsLastUpdated || 0}|${newsCustomizeOpen ? 1 : 0}|${inlineNewsSearch}|${Array.from(hiddenNewsCategoriesSet).sort().join(',')}` : '';
+    const bmSig = activeViewMode === 'starred' ? `|bm${activeBookmarkFolder}:${inlineBookmarkSearch}:${bookmarkFoldersState.folders.join(',')}` : '';
     const nextFeedSignature = `${activeViewMode}|${activeFilter}|${activeNewsSector}|${chSig}${newsSig}${bmSig}|${isHottiesAgeVerified() ? 'hotties18ok' : 'hotties18lock'}|${newsSortMode}|${newsDateSortOrder}|${qLower}|${viewerKey}|${pendingDeleteConfirmId || ''}|` +
       filtered.map(p => `${p.id}:${p.editedAt || ''}:${isPostPinned(p.id) ? 1 : 0}:${(p.body || '').length}:${(p.title || '').length}`).join(',');
 
@@ -11186,10 +11463,32 @@
         }).join('')}
         <button type="button" class="bm-folder-chip" onclick="createBookmarkFolder()" title="Create custom bookmark folder">+ Folder</button>
       `;
+      const bmSearchWrap = document.createElement('div');
+      bmSearchWrap.className = 'pf-inline-search-wrap';
+      bmSearchWrap.innerHTML = `
+        <input
+          type="text"
+          id="inlineBookmarkSearchInput"
+          class="pf-inline-search-input"
+          placeholder="Search saved flows, notes, or headlines…"
+          value="${esc(inlineBookmarkSearch)}"
+          oninput="handleInlineBookmarkSearch(this.value)"
+        />
+        ${inlineBookmarkSearch ? `<button type="button" class="pf-inline-search-clear" onclick="handleInlineBookmarkSearch('')" aria-label="Clear saved search">✕</button>` : ''}
+      `;
       fragment.appendChild(bmBar);
+      fragment.appendChild(bmSearchWrap);
     }
 
     if (filtered.length === 0) {
+      if (isNewsActiveView && isRefreshingAiNews && !inlineNewsSearch.trim()) {
+        const skelWrap = document.createElement('div');
+        skelWrap.innerHTML = pfWasmCall('skeleton_cards', '4') || '<div class="empty-state"><p>Loading live news…</p></div>';
+        fragment.appendChild(skelWrap);
+        feed.replaceChildren(fragment);
+        shouldAnimateFeedCards = false;
+        return;
+      }
       const emptyEl = document.createElement('div');
       emptyEl.className = 'empty-state';
       if (isBoardSocialView && activeBoardScope === 'following') {
@@ -11199,10 +11498,11 @@
           <button type="button" class="btn-create-channel-primary" style="margin-top:0.75rem;" onclick="openChannelsDirectory()">Discover Public Channels →</button>
         `;
       } else {
-        const emptyMsg = qLower
-          ? `No items matching "${esc(searchQuery)}".`
+        const activeQ = isNewsActiveView ? (inlineNewsSearch || searchQuery) : (activeViewMode === 'starred' ? (inlineBookmarkSearch || searchQuery) : searchQuery);
+        const emptyMsg = activeQ
+          ? `No items matching "${esc(activeQ)}".`
           : (activeFilter === 'news' && activeViewMode === 'board'
-              ? (isRefreshingAiNews ? 'Curating the most interesting Tech & AI news with AI…' : 'No Tech & AI news briefs loaded yet. Click the refresh button to load!')
+              ? 'No Tech & AI news briefs loaded yet. Click the refresh button to load!'
               : (activeViewMode === 'my-flows'
                   ? 'You have not posted any flows yet. Click + to publish one!'
                   : (activeViewMode === 'starred'
@@ -13148,18 +13448,18 @@
     );
     const isWebView = window.isRunningInNativeApp() || /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || '');
 
-    // Direct URL targeting the latest v1.0.8 APK
+    // Direct URL targeting the latest v1.0.9 APK
     const directApkUrl = isInsideBundledApk
-      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`
-      : `/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`;
+      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`
+      : `/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`;
 
     if (isWebView || isInsideBundledApk) {
-      showToast('Starting Paper-Flow.apk (v1.0.8) download…');
+      showToast('Starting Paper-Flow.apk (v1.0.9) download…');
       window.location.href = directApkUrl;
       return false;
     }
 
-    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.8) ↓';
+    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.9) ↓';
     if (btnEl) {
       btnEl.textContent = 'Downloading APK…';
       btnEl.style.pointerEvents = 'none';
@@ -13168,12 +13468,12 @@
 
     // Try same-origin paths first (serves the freshly built APK directly), then Cloud Run & live web fallbacks
     const candidateUrls = [
-      `/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
-      `/download/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
-      `/api/download-apk?v=1.0.8&t=${Date.now()}`,
-      `/public/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
-      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
-      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`
+      `/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
+      `/download/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
+      `/api/download-apk?v=1.0.9&t=${Date.now()}`,
+      `/public/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
+      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
+      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`
     ];
 
     try {
@@ -13220,7 +13520,7 @@
         }, 60000);
 
         if (btnEl) btnEl.textContent = '✓ APK Downloaded!';
-        showToast('Updated Paper-Flow.apk (v1.0.8) downloaded! Tap the file to install.');
+        showToast('Updated Paper-Flow.apk (v1.0.9) downloaded! Tap the file to install.');
         setTimeout(() => {
           if (btnEl) btnEl.textContent = origText;
         }, 3500);
@@ -13413,7 +13713,7 @@
         if (apkSection) apkSection.style.display = 'none';
 
         try {
-          const BUNDLED_APK_VERSION_CODE = 7; // v1.0.8
+          const BUNDLED_APK_VERSION_CODE = 8; // v1.0.9
           const bridgeVersionCode = (window.PaperFlowAndroid && typeof window.PaperFlowAndroid.getAppVersionCode === 'function')
             ? window.PaperFlowAndroid.getAppVersionCode()
             : 2;

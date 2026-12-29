@@ -108,11 +108,11 @@ pub fn build_modular_document() -> String {
     let mut out = String::with_capacity(HEAD_META.len() + BODY_TPL.len() + 512);
     out.push_str("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n");
     out.push_str(HEAD_META);
-    out.push_str("<link rel=\"stylesheet\" href=\"/app.css?v=1.0.8\" />\n");
+    out.push_str("<link rel=\"stylesheet\" href=\"/app.css?v=1.0.9\" />\n");
     out.push_str("</head>\n<body>\n");
     out.push_str(BODY_TPL);
-    out.push_str("<script type=\"module\" src=\"/app.js?v=1.0.8\"></script>\n");
-    out.push_str("<script defer src=\"/motion.js?v=1.0.8\"></script>\n");
+    out.push_str("<script type=\"module\" src=\"/app.js?v=1.0.9\"></script>\n");
+    out.push_str("<script defer src=\"/motion.js?v=1.0.9\"></script>\n");
     out.push_str("</body>\n</html>\n");
     out
 }

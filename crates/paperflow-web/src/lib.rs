@@ -71,7 +71,14 @@ fn dispatch(op: &str, arg: &str) -> String {
         "clean_news" => clean_robotic_news_body(arg),
         "poll_html" => poll_card_inner_html(arg),
         "search_match" => search_match(arg),
-        "version" => "paperflow-web-wasm/1.0.8".to_string(),
+        "sort_posts" => sort_posts_json(arg),
+        "filter_news" => filter_news_json(arg),
+        "skeleton_cards" => skeleton_cards_html(arg),
+        "leaderboard_html" => leaderboard_html(arg),
+        "msg_bubble_html" => msg_bubble_html(arg),
+        "typing_bar_html" => typing_bar_html(arg),
+        "card_meta_html" => card_meta_html(arg),
+        "version" => "paperflow-web-wasm/1.0.9".to_string(),
         _ => String::new(),
     }
 }
@@ -767,4 +774,367 @@ fn search_match(arg: &str) -> String {
         || uname.contains(clean_user_q)
         || (!channel.is_empty() && channel.contains(clean_user_q));
     if matched { "1" } else { "0" }.to_string()
+}
+
+// ── Multi-Mode Post Sorter (Board Hot/New/Top, News For You/Date, Starred) ───
+fn sort_posts_json(arg: &str) -> String {
+    let Some(v) = parse_json(arg) else {
+        return "[]".to_string();
+    };
+    let mode = v.get("mode").map(|x| x.as_str()).unwrap_or("hot");
+    let order = v.get("order").map(|x| x.as_str()).unwrap_or("newest");
+    let now = v.get("now").map(|x| x.as_f64()).unwrap_or(0.0);
+    let Some(items) = v.get("items").and_then(|x| x.as_arr()) else {
+        return "[]".to_string();
+    };
+
+    struct SortRow<'a> {
+        id: &'a str,
+        pinned: bool,
+        pinned_at: f64,
+        score: f64,
+        hot: f64,
+        ts: f64,
+        personal: f64,
+        saved_at: f64,
+    }
+
+    let mut rows: Vec<SortRow<'_>> = items
+        .iter()
+        .filter_map(|it| {
+            let id = it.get("id").map(|x| x.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return None;
+            }
+            let pinned = it.get("pinned").map(|x| x.as_bool()).unwrap_or(false);
+            let pinned_at = it.get("pinnedAt").map(|x| x.as_f64()).unwrap_or(0.0);
+            let score = it.get("score").map(|x| x.as_f64()).unwrap_or(0.0);
+            let comments = it.get("comments").map(|x| x.as_f64()).unwrap_or(0.0);
+            let ts = it.get("ts").map(|x| x.as_f64()).unwrap_or(now);
+            let personal = it.get("personal").map(|x| x.as_f64()).unwrap_or(0.0);
+            let saved_at = it.get("savedAt").map(|x| x.as_f64()).unwrap_or(ts);
+            let age_hours = ((now - ts) / 3_600_000.0).max(0.25);
+            let hot = ((score + 1.0) + comments * 1.6) / (age_hours + 2.0).powf(1.32);
+            Some(SortRow {
+                id,
+                pinned,
+                pinned_at,
+                score,
+                hot,
+                ts,
+                personal,
+                saved_at,
+            })
+        })
+        .collect();
+
+    rows.sort_by(|a, b| {
+        if mode == "starred" {
+            return b.saved_at.partial_cmp(&a.saved_at).unwrap_or(core::cmp::Ordering::Equal);
+        }
+        if mode != "news_personalized" && mode != "news_date" {
+            if a.pinned != b.pinned {
+                return if a.pinned { core::cmp::Ordering::Less } else { core::cmp::Ordering::Greater };
+            }
+            if a.pinned && b.pinned {
+                return b.pinned_at.partial_cmp(&a.pinned_at).unwrap_or(core::cmp::Ordering::Equal);
+            }
+        }
+        match mode {
+            "top" => {
+                let c = b.score.partial_cmp(&a.score).unwrap_or(core::cmp::Ordering::Equal);
+                if c != core::cmp::Ordering::Equal {
+                    return c;
+                }
+            }
+            "hot" => {
+                let diff = b.hot - a.hot;
+                if diff.abs() > 0.001 {
+                    return if diff > 0.0 { core::cmp::Ordering::Greater } else { core::cmp::Ordering::Less };
+                }
+            }
+            "news_personalized" => {
+                let diff = b.personal - a.personal;
+                if diff.abs() >= 8.0 {
+                    return if diff > 0.0 { core::cmp::Ordering::Greater } else { core::cmp::Ordering::Less };
+                }
+            }
+            _ => {}
+        }
+        if (mode == "news_personalized" || mode == "news_date") && order == "oldest" {
+            a.ts.partial_cmp(&b.ts).unwrap_or(core::cmp::Ordering::Equal)
+        } else {
+            b.ts.partial_cmp(&a.ts).unwrap_or(core::cmp::Ordering::Equal)
+        }
+    });
+
+    let mut out = String::with_capacity(rows.len() * 16 + 2);
+    out.push('[');
+    for (i, r) in rows.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_escape(r.id));
+    }
+    out.push(']');
+    out
+}
+
+// ── News & Bookmarks Fast Filter ─────────────────────────────────────────────
+fn filter_news_json(arg: &str) -> String {
+    let Some(v) = parse_json(arg) else {
+        return "[]".to_string();
+    };
+    let q = v.get("q").map(|x| x.as_str()).unwrap_or("").trim().to_lowercase();
+    let folder = v.get("folder").map(|x| x.as_str()).unwrap_or("all");
+    let source = v.get("source").map(|x| x.as_str()).unwrap_or("").trim().to_lowercase();
+    let Some(items) = v.get("items").and_then(|x| x.as_arr()) else {
+        return "[]".to_string();
+    };
+
+    let mut out = String::from("[");
+    let mut first = true;
+    for it in items {
+        let id = it.get("id").map(|x| x.as_str()).unwrap_or("");
+        if id.is_empty() {
+            continue;
+        }
+        if folder != "all" {
+            let item_folder = it.get("folder").map(|x| x.as_str()).unwrap_or("");
+            if item_folder != folder {
+                continue;
+            }
+        }
+        if !source.is_empty() {
+            let s = it.get("source").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+            if !s.contains(&source) {
+                continue;
+            }
+        }
+        if !q.is_empty() {
+            let title = it.get("title").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+            let body = it.get("body").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+            let src = it.get("source").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+            let cat = it.get("cat").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+            if !(title.contains(&q) || body.contains(&q) || src.contains(&q) || cat.contains(&q)) {
+                continue;
+            }
+        }
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push_str(&json_escape(id));
+    }
+    out.push(']');
+    out
+}
+
+// ── Instant Shimmer Skeleton Loader Cards ────────────────────────────────────
+fn skeleton_cards_html(arg: &str) -> String {
+    let count = arg.trim().parse::<usize>().unwrap_or(3).clamp(1, 8);
+    let mut out = String::with_capacity(count * 380);
+    out.push_str("<div class=\"pf-skeleton-stack\" aria-busy=\"true\" aria-label=\"Loading content\">");
+    for _ in 0..count {
+        out.push_str(
+            "<div class=\"pf-skel-card\">\
+               <div class=\"pf-skel-head\">\
+                 <span class=\"pf-skel-circle\"></span>\
+                 <div class=\"pf-skel-head-lines\">\
+                   <span class=\"pf-skel-line w-40\"></span>\
+                   <span class=\"pf-skel-line w-25 sm\"></span>\
+                 </div>\
+               </div>\
+               <span class=\"pf-skel-line w-85 lg\"></span>\
+               <span class=\"pf-skel-line w-100\"></span>\
+               <span class=\"pf-skel-line w-70\"></span>\
+               <div class=\"pf-skel-foot\">\
+                 <span class=\"pf-skel-pill\"></span>\
+                 <span class=\"pf-skel-pill\"></span>\
+               </div>\
+             </div>",
+        );
+    }
+    out.push_str("</div>");
+    out
+}
+
+// ── Trending Channels & Creator Karma Leaderboard ────────────────────────────
+fn leaderboard_html(arg: &str) -> String {
+    let Some(v) = parse_json(arg) else {
+        return String::new();
+    };
+    let channels = v.get("channels").and_then(|x| x.as_arr()).unwrap_or(&[]);
+    let creators = v.get("creators").and_then(|x| x.as_arr()).unwrap_or(&[]);
+    if channels.is_empty() && creators.is_empty() {
+        return String::new();
+    }
+
+    let mut out = String::with_capacity(2048);
+    out.push_str("<section class=\"pf-leaderboard-panel\" aria-label=\"Trending Channels and Top Creators\">");
+
+    if !channels.is_empty() {
+        out.push_str("<div class=\"pf-lb-col\">");
+        out.push_str("<div class=\"pf-lb-heading\">▲ Trending Channels</div>");
+        out.push_str("<div class=\"pf-lb-list\">");
+        for (idx, ch) in channels.iter().take(5).enumerate() {
+            let slug = ch.get("slug").map(|x| x.as_str()).unwrap_or("");
+            let name = ch.get("name").map(|x| x.as_str()).unwrap_or(slug);
+            let icon = ch.get("icon").map(|x| x.as_str()).unwrap_or("✦");
+            let accent = ch.get("accent").map(|x| x.as_str()).unwrap_or("#c84b2f");
+            let members = ch.get("members").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let posts = ch.get("posts").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let esc_slug = escape_html(slug);
+            out.push_str(&format!(
+                "<button type=\"button\" class=\"pf-lb-row\" onclick=\"openPublicChannel('{0}')\">\
+                   <span class=\"pf-lb-rank\">#{1}</span>\
+                   <span class=\"pf-lb-icon\" style=\"background:{2};\">{3}</span>\
+                   <span class=\"pf-lb-info\">\
+                     <strong>c/{0}</strong>\
+                     <span>{4} · {5} members</span>\
+                   </span>\
+                   <span class=\"pf-lb-score\">{6} posts</span>\
+                 </button>",
+                esc_slug,
+                idx + 1,
+                escape_html(accent),
+                escape_html(icon),
+                escape_html(name),
+                format_with_commas(members),
+                format_with_commas(posts)
+            ));
+        }
+        out.push_str("</div></div>");
+    }
+
+    if !creators.is_empty() {
+        out.push_str("<div class=\"pf-lb-col\">");
+        out.push_str("<div class=\"pf-lb-heading\">✦ Creator Karma Leaders</div>");
+        out.push_str("<div class=\"pf-lb-list\">");
+        for (idx, cr) in creators.iter().take(5).enumerate() {
+            let uname = cr.get("username").map(|x| x.as_str()).unwrap_or("");
+            let ulower = cr.get("usernameLower").map(|x| x.as_str()).unwrap_or("");
+            let karma = cr.get("karma").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let flows = cr.get("flows").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let followers = cr.get("followers").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let verified = cr.get("verified").map(|x| x.as_bool()).unwrap_or(false);
+            let is_dev = cr.get("isDev").map(|x| x.as_bool()).unwrap_or(false);
+            let badge = if is_dev {
+                " <span class=\"pf-lb-mini-badge\">⚡</span>"
+            } else if verified {
+                " <span class=\"pf-lb-mini-badge\">✓</span>"
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "<button type=\"button\" class=\"pf-lb-row\" onclick=\"openUserProfileModal('{0}','{1}',event)\">\
+                   <span class=\"pf-lb-rank\">#{2}</span>\
+                   <span class=\"pf-lb-avatar\">{3}</span>\
+                   <span class=\"pf-lb-info\">\
+                     <strong>@{0}{4}</strong>\
+                     <span>{5} flows · {6} followers</span>\
+                   </span>\
+                   <span class=\"pf-lb-score is-karma\">{7} pts</span>\
+                 </button>",
+                escape_html(uname),
+                escape_html(ulower),
+                idx + 1,
+                escape_html(&uname.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".to_string())),
+                badge,
+                format_with_commas(flows),
+                format_with_commas(followers),
+                format_with_commas(karma)
+            ));
+        }
+        out.push_str("</div></div>");
+    }
+
+    out.push_str("</section>");
+    out
+}
+
+// ── Paper Messages Bubble + Read Receipt Rendering ───────────────────────────
+fn msg_bubble_html(arg: &str) -> String {
+    let Some(v) = parse_json(arg) else {
+        return String::new();
+    };
+    let is_out = v.get("isOutgoing").map(|x| x.as_bool()).unwrap_or(false);
+    let is_seen = v.get("isSeen").map(|x| x.as_bool()).unwrap_or(false);
+    let is_req = v.get("isRequestNote").map(|x| x.as_bool()).unwrap_or(false);
+    let text = v.get("text").map(|x| x.as_str()).unwrap_or("");
+    let time_label = v.get("timeLabel").map(|x| x.as_str()).unwrap_or("");
+    let seen_label = v.get("seenLabel").map(|x| x.as_str()).unwrap_or("");
+
+    let mut out = String::with_capacity(text.len() + 256);
+    out.push_str("<div class=\"pm-bubble-row ");
+    out.push_str(if is_out { "outgoing" } else { "incoming" });
+    out.push_str("\"><div class=\"pm-bubble\">");
+    if is_req {
+        out.push_str("<div class=\"pm-bubble-req-tag\">📩 Short Request Message</div>");
+    }
+    out.push_str("<div>");
+    out.push_str(&escape_html(text));
+    out.push_str("</div><div class=\"pm-bubble-meta\"><span>");
+    out.push_str(&escape_html(time_label));
+    out.push_str("</span>");
+    if is_out {
+        if is_seen {
+            let title = if seen_label.is_empty() {
+                "Seen".to_string()
+            } else {
+                format!("Seen {}", seen_label)
+            };
+            out.push_str(&format!(
+                "<span class=\"pm-ticks pm-ticks-seen\" title=\"{}\">✓✓ Seen</span>",
+                escape_html(&title)
+            ));
+        } else {
+            out.push_str("<span class=\"pm-ticks pm-ticks-sent\" title=\"Sent\">✓ Sent</span>");
+        }
+    }
+    out.push_str("</div></div></div>");
+    out
+}
+
+fn typing_bar_html(peer_name: &str) -> String {
+    let clean = peer_name.trim();
+    if clean.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<div class=\"pm-typing-indicator\" role=\"status\" aria-live=\"polite\">\
+           <span class=\"pm-typing-dots\" aria-hidden=\"true\"><i></i><i></i><i></i></span>\
+           <span>@{} is typing…</span>\
+         </div>",
+        escape_html(clean)
+    )
+}
+
+// ── Compact Card Meta Strip ──────────────────────────────────────────────────
+fn card_meta_html(arg: &str) -> String {
+    let Some(v) = parse_json(arg) else {
+        return String::new();
+    };
+    let time_ago = v.get("timeAgo").map(|x| x.as_str()).unwrap_or("");
+    let read_time = v.get("readTime").map(|x| x.as_str()).unwrap_or("");
+    let channel = v.get("channel").map(|x| x.as_str()).unwrap_or("");
+    let pinned = v.get("pinned").map(|x| x.as_bool()).unwrap_or(false);
+    let mut parts = Vec::new();
+    if pinned {
+        parts.push("<span class=\"pf-meta-pin\">📌 Pinned</span>".to_string());
+    }
+    if !channel.is_empty() {
+        let es = escape_html(channel);
+        parts.push(format!(
+            "<span class=\"pf-meta-ch\" onclick=\"event.stopPropagation();openPublicChannel('{}')\">c/{}</span>",
+            es, es
+        ));
+    }
+    if !time_ago.is_empty() {
+        parts.push(format!("<span>{}</span>", escape_html(time_ago)));
+    }
+    if !read_time.is_empty() {
+        parts.push(format!("<span class=\"pf-meta-rt\">{}</span>", escape_html(read_time)));
+    }
+    parts.join(" · ")
 }

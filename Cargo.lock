@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "paperflow-server"
-version = "1.0.8"
+version = "1.0.9"
 
 [[package]]
 name = "paperflow-web"
-version = "1.0.8"
+version = "1.0.9"

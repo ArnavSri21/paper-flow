@@ -150,7 +150,7 @@
           <section class="paperflow-apk-section" id="paperflowApkSection" style="margin: 0;">
             <div class="paperflow-apk-header">
               <span>📱 Paper Flow Android</span>
-              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.8 · LIVE SYNC</span>
+              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.9 · LIVE SYNC</span>
             </div>
             <div class="paperflow-apk-body">
               <div class="paperflow-apk-top">
@@ -163,7 +163,7 @@
                   <div class="paperflow-apk-sub">Matches the website 1:1 with refined mobile UI, Activity inbox, collapsible nested threads &amp; @mentions, polls, multi-photo carousels, link previews, and trending channels.</div>
                 </div>
               </div>
-              <a href="/Paper-Flow.apk?v=1.0.8" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.8) ↓</a>
+              <a href="/Paper-Flow.apk?v=1.0.9" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.9) ↓</a>
             </div>
           </section>
 
@@ -187,12 +187,12 @@
     <section class="paperflow-update-section" id="paperflowUpdateSection" style="display: none;">
       <div class="paperflow-update-header">
         <span>⚡ App Update Available</span>
-        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.8</span>
+        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.9</span>
       </div>
       <div class="paperflow-update-body">
         <div class="paperflow-update-title" id="updateTitle">A new version of Paper Flow is ready!</div>
         <div class="paperflow-update-notes" id="updateNotes">Updated with live Firestore social sync, creator karma &amp; verified badges, channel moderator tools (mods, pins, bans), short video uploads, bookmark folders, reliable news feeds, reading-time badges, freshness indicators, and customizable news categories.</div>
-        <a href="/Paper-Flow.apk?v=1.0.8" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.8) ↓</a>
+        <a href="/Paper-Flow.apk?v=1.0.9" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.9) ↓</a>
       </div>
     </section>
 

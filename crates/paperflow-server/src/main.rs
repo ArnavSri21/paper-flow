@@ -1,6 +1,7 @@
 mod http;
 mod json;
 mod news;
+mod push;
 mod shell;
 
 use http::{
@@ -188,7 +189,7 @@ fn main() {
         std::process::exit(1);
     });
     println!(
-        "Paper Flow Rust Server v1.0.8 listening on http://{}",
+        "Paper Flow Rust Server v1.0.9 listening on http://{}",
         addr
     );
 
@@ -239,18 +240,18 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
     // ── APP VERSION & APK DOWNLOADS ──────────────────────────────────────────
     if path == "/api/app-version" {
         let mut j = Json::obj();
-        j.set("latestVersionCode", Json::int(7));
-        j.set("latestVersionName", Json::str("1.0.8"));
+        j.set("latestVersionCode", Json::int(8));
+        j.set("latestVersionName", Json::str("1.0.9"));
         j.set("tag", Json::str("Updated"));
-        j.set("apkUrl", Json::str("/Paper-Flow.apk?v=1.0.8"));
+        j.set("apkUrl", Json::str("/Paper-Flow.apk?v=1.0.9"));
         j.set(
             "liveApkUrl",
-            Json::str("https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.0.8"),
+            Json::str("https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.0.9"),
         );
-        j.set("title", Json::str("Paper Flow v1.0.8 (Updated)"));
+        j.set("title", Json::str("Paper Flow v1.0.9 (Updated)"));
         j.set(
             "releaseNotes",
-            Json::str("Rewritten in Rust + WebAssembly for faster runtime, Firestore live sync for channels/votes/polls/follows, creator karma & verified badges, channel mod tools, bookmark folders, short video uploads, and upgraded News controls."),
+            Json::str("Paper Messages live typing indicators & read receipts, Rust WASM feed sorting & skeleton loaders, inline News/Bookmarks search, trending channels & creator karma leaderboard, and env-configured VAPID Web Push."),
         );
         return Response::json_str(200, j.to_json_string());
     }
@@ -319,7 +320,7 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
         let mut j = Json::obj();
         j.set("ok", Json::Bool(true));
         j.set("engine", Json::str("rust"));
-        j.set("version", Json::str("1.0.8"));
+        j.set("version", Json::str("1.0.9"));
         j.set("ts", Json::int(now_ms()));
         return Response::json_str(200, j.to_json_string());
     }
@@ -707,9 +708,11 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
 
     // ── WEB PUSH (ENV-CONFIGURED ONLY — NO HARDCODED PRIVATE KEYS) ───────────
     if path == "/api/push-vapid-public-key" {
-        let pk = env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
+        let pk = env::var("VAPID_PUBLIC_KEY").unwrap_or_default().trim().to_string();
+        let configured = push::VapidConfig::is_configured();
         let mut resp = Json::obj();
-        resp.set("ok", Json::Bool(!pk.is_empty()));
+        resp.set("ok", Json::Bool(configured));
+        resp.set("configured", Json::Bool(configured));
         resp.set("publicKey", Json::str(pk));
         return Response::json_str(200, resp.to_json_string());
     }
@@ -773,7 +776,45 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
     if (path == "/api/push-notify-developer-flow" || path == "/api/push-notify-reply")
         && method == "POST"
     {
-        return ok_json();
+        let body = Json::parse(req.body_str()).unwrap_or_else(|_| Json::obj());
+        let title = body.get("title").and_then(|v| v.as_str()).unwrap_or("Paper Flow Update");
+        let text = body.get("body").and_then(|v| v.as_str()).unwrap_or("New activity on Paper Flow.");
+        let target_user = if path == "/api/push-notify-reply" {
+            body.get("targetUser")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+        } else {
+            None
+        };
+        let snapshot = state.push_subs.read().unwrap().clone();
+        let (sent, expired, configured) =
+            push::dispatch_to_subscribers(&snapshot, target_user.as_deref(), title, text);
+        if !expired.is_empty() {
+            let mut list = state.push_subs.write().unwrap();
+            list.retain(|it| {
+                let ep = it
+                    .get("subscription")
+                    .and_then(|s| s.get("endpoint"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                !expired.iter().any(|e| e == ep)
+            });
+            drop(list);
+            state.persist_push_subs();
+        }
+        let mut resp = Json::obj();
+        resp.set("ok", Json::Bool(configured));
+        resp.set("configured", Json::Bool(configured));
+        resp.set("sent", Json::int(sent as i64));
+        resp.set("pruned", Json::int(expired.len() as i64));
+        if !configured {
+            resp.set(
+                "message",
+                Json::str("Configure VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY environment variables to enable Web Push delivery."),
+            );
+        }
+        return Response::json_str(200, resp.to_json_string());
     }
 
     // ── SEO & VERIFICATION ROUTES ────────────────────────────────────────────

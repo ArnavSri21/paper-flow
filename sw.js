@@ -1,13 +1,11 @@
-const CACHE_NAME = 'paperflow-app-shell-v17';
+const CACHE_NAME = 'paperflow-app-shell-v19';
 const FONT_CACHE_NAME = 'paperflow-fonts-v1';
 const NOTIF_META_CACHE = 'paperflow-notif-meta-v1';
 const CLOUD_API_ORIGIN = 'https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app';
 
 const PRECACHE_URLS = [
   '/',
-  '/app.css?v=1.0.8',
-  '/app.js?v=1.0.8',
-  '/motion.js?v=1.0.8',
+  '/index.html',
   '/wasm/paperflow_web.wasm',
   '/vendor/framer-motion.js',
   '/manifest.json',

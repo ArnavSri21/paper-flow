@@ -2,134 +2,259 @@
   "entities": {
     "Post": {
       "title": "Post",
-      "description": "A flow post, user profile record, like record, comment record, or pin record stored in the posts collection.",
+      "description": "Public flow post stored in /posts/{postId}. No private data or user credentials.",
       "type": "object",
       "properties": {
-        "title": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Optional headline for the flow."
-        },
-        "body": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 5000,
-          "description": "Main text content of the flow or comment."
-        },
+        "title": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "hasEmptyBody": { "type": "boolean" },
         "tag": {
           "type": "string",
-          "enum": ["other", "confession", "story", "opinion", "news", "question", "updates"],
-          "description": "Category tag of the flow."
+          "enum": ["other", "confession", "story", "opinion", "news", "question", "updates"]
         },
-        "customCategory": {
-          "type": "string",
-          "enum": ["updates"],
-          "description": "Developer-only category override for Marvelist."
-        },
-        "alias": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 30,
-          "description": "Display name or username of the author."
-        },
-        "docType": {
-          "type": "string",
-          "enum": [
-            "post", "user", "like", "comment", "pin", "star", "msg_request", "paper_msg", "report",
-            "ai_news", "bm_folders", "news_prefs", "channel_def", "channel_meta", "ch_follow",
-            "user_follow", "post_vote", "poll_def", "poll_vote", "user_badge",
-            "pm_typing", "pm_receipt", "pm_reaction", "pm_pins"
-          ],
-          "description": "Record discriminator inside the posts collection."
-        },
-        "authorUsername": {
-          "type": "string",
-          "maxLength": 30,
-          "description": "Unique lowercase username of the author."
-        },
-        "authorAvatar": {
-          "type": "string",
-          "maxLength": 500000,
-          "description": "Profile picture URL or compressed Data URL."
-        },
-        "ownerToken": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Ownership identifier used to restrict deletion to the sender."
-        },
-        "imageUrl": {
-          "type": "string",
-          "maxLength": 700000,
-          "description": "Optional attached image URL or compressed Data URL."
-        },
-        "linkUrl": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Optional attached external URL."
-        },
-        "linkTitle": {
-          "type": "string",
-          "maxLength": 100,
-          "description": "Optional label for the attached link."
-        },
-        "username": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 24,
-          "pattern": "^[a-zA-Z0-9_.-]+$",
-          "description": "Display username for a user record."
-        },
-        "usernameLower": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 24,
-          "pattern": "^[a-z0-9_.-]+$",
-          "description": "Unique lowercase username key."
-        },
-        "passwordHash": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "SHA-256 salted password hash."
-        },
-        "avatar": {
-          "type": "string",
-          "maxLength": 500000,
-          "description": "User profile picture."
-        },
-        "postId": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "Target post ID for a like, comment, or pin."
-        },
-        "actorKey": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Unique actor identifier for a like."
-        },
-        "bio": {
-          "type": "string",
-          "maxLength": 400,
-          "description": "Optional user about/bio section in user profile."
-        },
-        "authorBio": {
-          "type": "string",
-          "maxLength": 400,
-          "description": "Optional snapshot of the author bio."
-        },
-        "editedAt": {
-          "type": "number",
-          "description": "Unix timestamp in ms when the flow author last edited the flow."
-        }
+        "customCategory": { "type": "string", "enum": ["updates"] },
+        "channelSlug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_-]+$" },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorUsername": { "type": "string", "maxLength": 30, "pattern": "^[a-z0-9_.-]+$" },
+        "authorAvatar": { "type": "string", "maxLength": 600000 },
+        "authorBio": { "type": "string", "maxLength": 400 },
+        "ownerToken": { "type": "string", "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 800000 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "linkUrl": { "type": "string", "maxLength": 500 },
+        "linkTitle": { "type": "string", "maxLength": 100 },
+        "likeCount": { "type": "number" },
+        "commentCount": { "type": "number" },
+        "voteScore": { "type": "number" },
+        "editedAt": { "type": "number" },
+        "ts": { "type": "string" }
       },
-      "required": ["body", "tag", "alias"]
+      "required": ["body", "tag", "alias", "authorUid", "ts"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Reply stored in /posts/{postId}/comments/{commentId}.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "replyToAuthor": { "type": "string", "maxLength": 30 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorUsername": { "type": "string", "maxLength": 30, "pattern": "^[a-z0-9_.-]+$" },
+        "authorAvatar": { "type": "string", "maxLength": 600000 },
+        "authorBio": { "type": "string", "maxLength": 400 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "number" },
+        "ts": { "type": "string" }
+      },
+      "required": ["postId", "author", "authorUid", "body", "createdAt", "ts"]
+    },
+    "Like": {
+      "title": "Like",
+      "description": "Per-user like record keyed by uid in /posts/{postId}/likes/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "ts": { "type": "string" }
+      },
+      "required": ["uid", "alias", "ts"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "Per-user upvote/downvote record keyed by uid in /posts/{postId}/votes/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "direction": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "direction", "updatedAt"]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Per-user poll vote keyed by uid in /posts/{postId}/pollVotes/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "optionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "optionId", "updatedAt"]
+    },
+    "PublicUser": {
+      "title": "PublicUser",
+      "description": "Public non-PII profile stored in /users/{uid}. Never contains email or passwordHash.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_.-]+$" },
+        "avatar": { "type": "string", "maxLength": 600000 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "username", "usernameLower", "updatedAt"]
+    },
+    "UserPrivateDoc": {
+      "title": "UserPrivateDoc",
+      "description": "Owner-only preferences/bookmarks/pins stored in /users/{uid}/private/{docId}.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["stars", "bookmarkFolders", "newsPrefs", "pmPins"] },
+        "payloadJson": { "type": "string", "maxLength": 200000 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["docType", "payloadJson", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Encrypted DM thread metadata in /conversations/{pairKey} restricted to participants.",
+      "type": "object",
+      "properties": {
+        "pairKey": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "participants": { "type": "array", "description": "Exactly 2 sorted Firebase Auth UIDs." },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fromDisplay": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "toDisplay": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "blocked"] },
+        "blockedByUid": { "type": "string", "maxLength": 128 },
+        "encryptedNote": { "type": "string", "maxLength": 5000 },
+        "updatedAt": { "type": "number" },
+        "lastMessageAt": { "type": "number" }
+      },
+      "required": ["pairKey", "participants", "fromUid", "fromDisplay", "toUid", "toDisplay", "status", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "AES-256-GCM encrypted DM bubble in /conversations/{pairKey}/messages/{msgId}.",
+      "type": "object",
+      "properties": {
+        "pairKey": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "fromDisplay": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "toDisplay": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "imageUrl": { "type": "string", "maxLength": 800000 },
+        "isRequestNote": { "type": "boolean" },
+        "editedAt": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "ts": { "type": "string" }
+      },
+      "required": ["pairKey", "fromUid", "fromDisplay", "toUid", "toDisplay", "body", "createdAt", "ts"]
+    },
+    "MessageReaction": {
+      "title": "MessageReaction",
+      "description": "Emoji reaction in /conversations/{pairKey}/reactions/{reactId}.",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["msgId", "userUid", "emoji", "updatedAt"]
+    },
+    "ReadReceipt": {
+      "title": "ReadReceipt",
+      "description": "Per-participant read receipt in /conversations/{pairKey}/receipts/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "lastReadAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "lastReadAt", "updatedAt"]
+    },
+    "TypingState": {
+      "title": "TypingState",
+      "description": "Ephemeral typing indicator in /conversations/{pairKey}/typing/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "isTyping": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "isTyping", "updatedAt"]
+    },
+    "Channel": {
+      "title": "Channel",
+      "description": "Public topic channel stored in /channels/{slug}.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 300 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "icon": { "type": "string", "maxLength": 16 },
+        "rules": { "type": "string", "maxLength": 1200 },
+        "pinnedPostId": { "type": "string", "maxLength": 128 },
+        "memberCount": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["slug", "name", "ownerUid", "updatedAt"]
+    },
+    "ChannelFollower": {
+      "title": "ChannelFollower",
+      "description": "Per-user channel membership in /channels/{slug}/followers/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "Pin": {
+      "title": "Pin",
+      "description": "Admin-managed pinned flow pointer in /pins/{postId}.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "pinnedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "pinnedAt": { "type": "number" }
+      },
+      "required": ["postId", "pinnedByUid", "pinnedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Moderation report in /reports/{reportId}; create-only for signed-in users, read/delete for admins.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "reporterUsername": { "type": "string", "maxLength": 30 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "flowTitleSnapshot": { "type": "string", "maxLength": 120 },
+        "flowBodySnapshot": { "type": "string", "maxLength": 600 },
+        "flowAuthorSnapshot": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "number" },
+        "ts": { "type": "string" }
+      },
+      "required": ["postId", "reporterUid", "reason", "createdAt", "ts"]
     }
   },
   "firestore": {
-    "/posts/{postId}": {
-      "schema": {
-        "$ref": "#/entities/Post"
-      },
-      "description": "Public flow posts, user account records, likes, comments, and developer pin records."
-    }
+    "/posts/{postId}": { "schema": { "$ref": "#/entities/Post" }, "description": "Public flow posts only." },
+    "/posts/{postId}/comments/{commentId}": { "schema": { "$ref": "#/entities/Comment" }, "description": "Post replies loaded lazily." },
+    "/posts/{postId}/likes/{uid}": { "schema": { "$ref": "#/entities/Like" }, "description": "Per-user likes keyed by UID." },
+    "/posts/{postId}/votes/{uid}": { "schema": { "$ref": "#/entities/Vote" }, "description": "Per-user votes keyed by UID." },
+    "/posts/{postId}/pollVotes/{uid}": { "schema": { "$ref": "#/entities/PollVote" }, "description": "Per-user poll votes keyed by UID." },
+    "/users/{uid}": { "schema": { "$ref": "#/entities/PublicUser" }, "description": "Public non-PII profiles." },
+    "/users/{uid}/private/{docId}": { "schema": { "$ref": "#/entities/UserPrivateDoc" }, "description": "Owner-only user settings and bookmarks." },
+    "/conversations/{pairKey}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "DM metadata restricted to participants." },
+    "/conversations/{pairKey}/messages/{msgId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Encrypted DM messages restricted to participants." },
+    "/conversations/{pairKey}/reactions/{reactId}": { "schema": { "$ref": "#/entities/MessageReaction" }, "description": "DM emoji reactions restricted to participants." },
+    "/conversations/{pairKey}/receipts/{uid}": { "schema": { "$ref": "#/entities/ReadReceipt" }, "description": "DM read receipts restricted to participants." },
+    "/conversations/{pairKey}/typing/{uid}": { "schema": { "$ref": "#/entities/TypingState" }, "description": "DM typing indicators restricted to participants." },
+    "/channels/{slug}": { "schema": { "$ref": "#/entities/Channel" }, "description": "Public topic channels." },
+    "/channels/{slug}/followers/{uid}": { "schema": { "$ref": "#/entities/ChannelFollower" }, "description": "Per-user channel follows." },
+    "/pins/{postId}": { "schema": { "$ref": "#/entities/Pin" }, "description": "Admin-managed pinned flows." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation reports (admin read/delete)." }
   }
 }

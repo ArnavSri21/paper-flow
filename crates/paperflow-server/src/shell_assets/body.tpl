@@ -550,19 +550,21 @@
 
     <div class="modal-body">
       <div class="modal-note" id="authModalNote">
-        🔒 Unique username &amp; password only. No email or phone number required.
+        🔒 Sign in securely with Google to post, reply, bookmark, and send encrypted Paper Messages. Your private data stays visible only to you.
       </div>
 
       <div class="modal-error" id="authModalError"></div>
 
-      <!-- USERNAME FIELD -->
-      <div class="form-field" id="fieldUsernameWrap">
-        <label for="authUsername">Unique Username</label>
+      <button type="button" class="btn-modal-submit" id="authGoogleSignInBtn" onclick="handleGoogleSignIn()" style="margin-bottom: 0.75rem;">Continue with Google →</button>
+
+      <!-- USERNAME FIELD (used in Edit Profile / handle setup) -->
+      <div class="form-field" id="fieldUsernameWrap" style="display: none;">
+        <label for="authUsername">Display Handle</label>
         <input type="text" id="authUsername" placeholder="e.g. arnav_sri" maxlength="24" autocomplete="username" />
       </div>
 
-      <!-- PASSWORD FIELD -->
-      <div class="form-field" id="fieldPasswordWrap">
+      <!-- PASSWORD FIELD (hidden when using Google Sign-In) -->
+      <div class="form-field" id="fieldPasswordWrap" style="display: none;">
         <label for="authPassword">Password</label>
         <input type="password" id="authPassword" placeholder="Enter your password" maxlength="64" autocomplete="current-password" />
       </div>
@@ -589,7 +591,7 @@
         <textarea id="authUserBio" placeholder="Tell people a bit about yourself (optional — you can edit this anytime)…" maxlength="300"></textarea>
       </div>
 
-      <button class="btn-modal-submit" id="authSubmitBtn" onclick="handleAuthSubmit()">Sign In →</button>
+      <button class="btn-modal-submit" id="authSubmitBtn" onclick="handleAuthSubmit()" style="display: none;">Save Profile →</button>
     </div>
   </div>
 </div>

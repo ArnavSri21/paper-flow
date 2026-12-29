@@ -9080,19 +9080,21 @@
 
     <div class="modal-body">
       <div class="modal-note" id="authModalNote">
-        🔒 Unique username &amp; password only. No email or phone number required.
+        🔒 Sign in securely with Google to post, reply, bookmark, and send encrypted Paper Messages. Your private data stays visible only to you.
       </div>
 
       <div class="modal-error" id="authModalError"></div>
 
-      <!-- USERNAME FIELD -->
-      <div class="form-field" id="fieldUsernameWrap">
-        <label for="authUsername">Unique Username</label>
+      <button type="button" class="btn-modal-submit" id="authGoogleSignInBtn" onclick="handleGoogleSignIn()" style="margin-bottom: 0.75rem;">Continue with Google →</button>
+
+      <!-- USERNAME FIELD (used in Edit Profile / handle setup) -->
+      <div class="form-field" id="fieldUsernameWrap" style="display: none;">
+        <label for="authUsername">Display Handle</label>
         <input type="text" id="authUsername" placeholder="e.g. arnav_sri" maxlength="24" autocomplete="username" />
       </div>
 
-      <!-- PASSWORD FIELD -->
-      <div class="form-field" id="fieldPasswordWrap">
+      <!-- PASSWORD FIELD (hidden when using Google Sign-In) -->
+      <div class="form-field" id="fieldPasswordWrap" style="display: none;">
         <label for="authPassword">Password</label>
         <input type="password" id="authPassword" placeholder="Enter your password" maxlength="64" autocomplete="current-password" />
       </div>
@@ -9119,7 +9121,7 @@
         <textarea id="authUserBio" placeholder="Tell people a bit about yourself (optional — you can edit this anytime)…" maxlength="300"></textarea>
       </div>
 
-      <button class="btn-modal-submit" id="authSubmitBtn" onclick="handleAuthSubmit()">Sign In →</button>
+      <button class="btn-modal-submit" id="authSubmitBtn" onclick="handleAuthSubmit()" style="display: none;">Save Profile →</button>
     </div>
   </div>
 </div>
@@ -9415,8 +9417,13 @@
   })();
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
+    getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
     getFirestore, collection, addDoc, onSnapshot,
-    query, orderBy, limit, deleteDoc, doc, getDoc, setDoc, serverTimestamp
+    query, orderBy, limit, startAfter, where, documentId,
+    deleteDoc, doc, getDoc, getDocs, getDocFromServer, setDoc, updateDoc,
+    writeBatch, increment, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   // ── CONFIG ──────────────────────────────────────────────────────────────────
@@ -9432,15 +9439,113 @@
   };
 
   const app = initializeApp(firebaseConfig);
-  // Connect to default Firestore database where all existing user flows and profiles reside
-  const db  = getFirestore(app);
+  const auth = getAuth(app);
+  const db  = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   const postsCol = collection(db, "posts");
+  const usersCol = collection(db, "users");
+  const conversationsCol = collection(db, "conversations");
+  const channelsCol = collection(db, "channels");
+  const pinsCol = collection(db, "pins");
+  const reportsCol = collection(db, "reports");
 
-  // ── DEVELOPER ACCOUNT CHECK (MARVELIST) ─────────────────────────────────────
+  const OperationType = Object.freeze({
+    CREATE: 'create',
+    UPDATE: 'update',
+    DELETE: 'delete',
+    LIST: 'list',
+    GET: 'get',
+    WRITE: 'write'
+  });
+
+  function buildFirestoreErrorInfo(error, operationType, path) {
+    const u = auth.currentUser;
+    return {
+      error: error instanceof Error ? error.message : String(error),
+      operationType,
+      path: path || null,
+      authInfo: {
+        userId: u?.uid || null,
+        email: u?.email || null,
+        emailVerified: u?.emailVerified ?? null,
+        isAnonymous: u?.isAnonymous ?? null,
+        tenantId: u?.tenantId || null,
+        providerInfo: u?.providerData?.map(p => ({
+          providerId: p.providerId,
+          email: p.email
+        })) || []
+      }
+    };
+  }
+
+  function handleFirestoreError(error, operationType, path) {
+    const errInfo = buildFirestoreErrorInfo(error, operationType, path);
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+    throw new Error(JSON.stringify(errInfo));
+  }
+
+  async function testConnection() {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        console.error("Please check your Firebase configuration.");
+      }
+    }
+  }
+  testConnection();
+
+  // ── DEVELOPER / ADMIN ACCOUNT CHECK ─────────────────────────────────────────
   const DEVELOPER_USERNAME_LOWER = 'marvelist';
+  const ADMIN_EMAIL = 'arnavsri210@gmail.com';
+
+  function isAdminAuth() {
+    const u = auth.currentUser;
+    return Boolean(u && u.email === ADMIN_EMAIL && u.emailVerified);
+  }
 
   function isDeveloperUser(usernameOrLower) {
+    if (isAdminAuth() && (!usernameOrLower || (currentUser && String(usernameOrLower).toLowerCase() === currentUser.usernameLower))) {
+      return true;
+    }
     return String(usernameOrLower || '').trim().toLowerCase() === DEVELOPER_USERNAME_LOWER;
+  }
+
+  // ── PAGINATION, SCOPED LISTENERS & BATCH HELPERS ────────────────────────────
+  const FEED_PAGE_SIZE = 25;
+  const COMMENTS_PAGE_SIZE = 40;
+  const MESSAGES_PAGE_SIZE = 40;
+  const INBOX_PAGE_SIZE = 30;
+  let lastPostDocSnap = null;
+  let hasMorePosts = false;
+  let isLoadingMorePosts = false;
+  let loadedCommentsPostIds = new Set();
+  let unsubscribeConversations = null;
+  let unsubscribeThreadMessages = null;
+  let unsubscribeThreadReactions = null;
+  let unsubscribeThreadReceipts = null;
+  let unsubscribeThreadTyping = null;
+  let activeSubscribedPairKey = null;
+  let oldestMessageDocSnapByPair = {};
+  let hasMoreMessagesByPair = {};
+  const _lastSavedPrivateJson = {};
+  const _uidByUsernameLower = {};
+
+  async function commitBatchOps(ops) {
+    const CHUNK = 450;
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      const slice = ops.slice(i, i + CHUNK);
+      slice.forEach(op => {
+        if (op.type === 'delete') batch.delete(op.ref);
+        else if (op.type === 'set') batch.set(op.ref, op.data, op.options || undefined);
+        else if (op.type === 'update') batch.update(op.ref, op.data);
+      });
+      await batch.commit();
+    }
+  }
+
+  function getActiveAuthUid() {
+    return auth.currentUser?.uid || currentUser?.uid || null;
   }
 
   // ── LOCAL POST CACHE & QUOTA CIRCUIT BREAKER ──────────────────────────────────
@@ -10317,60 +10422,192 @@
   }
 
   function logStructuredFirestoreError(err, operationType, path) {
-    const info = {
-      error: err instanceof Error ? err.message : String(err),
-      operationType,
-      path: path || null,
-      authInfo: {
-        userId: currentUser?.usernameLower || null,
-        email: null,
-        emailVerified: null,
-        isAnonymous: !currentUser,
-        tenantId: null,
-        providerInfo: []
-      }
-    };
-    console.warn('Firestore Error:', JSON.stringify(info));
+    console.error('Firestore Error:', JSON.stringify(buildFirestoreErrorInfo(err, operationType, path)));
   }
 
-  async function safeFirestoreSet(docId, payload) {
-    if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
-    const safeId = sanitizeFirestoreDocId(docId);
-    if (!safeId) return false;
-    const rawBody = (payload && typeof payload.body === 'string' && payload.body.trim())
-      ? payload.body.trim()
-      : String(payload?.docType || 'sync_record');
-    const rawTag = String(payload?.tag || 'other').trim().toLowerCase();
-    const rawAlias = String(payload?.alias || currentUser?.username || 'Reader').trim() || 'Reader';
-    const docData = {
-      ...payload,
-      body: rawBody.slice(0, 5000),
-      tag: PF_ALLOWED_TAGS.has(rawTag) ? rawTag : 'other',
-      alias: rawAlias.slice(0, 30),
-      ts: serverTimestamp()
-    };
+  async function savePrivateUserDoc(docId, dataObj) {
+    const uid = getActiveAuthUid();
+    if (!uid || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    const payloadJson = JSON.stringify(dataObj).slice(0, 200000);
+    const cacheKey = `${uid}:${docId}`;
+    if (_lastSavedPrivateJson[cacheKey] === payloadJson) return true;
+    const path = `users/${uid}/private/${docId}`;
     try {
-      await setDoc(doc(db, "posts", safeId), docData);
+      await setDoc(doc(db, 'users', uid, 'private', docId), {
+        docType: docId,
+        payloadJson,
+        updatedAt: Date.now()
+      });
+      _lastSavedPrivateJson[cacheKey] = payloadJson;
       return true;
     } catch (e) {
       if (isQuotaError(e)) markFirestoreQuotaExhausted();
-      else logStructuredFirestoreError(e, 'write', `posts/${safeId}`);
+      else logStructuredFirestoreError(e, OperationType.WRITE, path);
       return false;
     }
+  }
+
+  async function loadPrivateUserDocs(uid) {
+    if (!uid || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    const docIds = ['stars', 'bookmarkFolders', 'newsPrefs', 'pmPins'];
+    try {
+      const snaps = await Promise.all(docIds.map(d => getDoc(doc(db, 'users', uid, 'private', d))));
+      snaps.forEach((snap, idx) => {
+        if (!snap.exists()) return;
+        const dId = docIds[idx];
+        const raw = snap.data()?.payloadJson || '';
+        if (!raw) return;
+        _lastSavedPrivateJson[`${uid}:${dId}`] = raw;
+        try {
+          const parsed = JSON.parse(raw);
+          if (dId === 'bookmarkFolders' && parsed && Array.isArray(parsed.folders)) {
+            bookmarkFoldersState = {
+              folders: parsed.folders.length ? parsed.folders : ['Read Later'],
+              map: (parsed.map && typeof parsed.map === 'object') ? parsed.map : {},
+              updatedAt: Number(snap.data()?.updatedAt) || 0
+            };
+            saveBookmarkFoldersState(false);
+          } else if (dId === 'newsPrefs' && Array.isArray(parsed?.hiddenCats)) {
+            hiddenNewsCategoriesSet = new Set(parsed.hiddenCats.map(x => String(x || '').toLowerCase()));
+            saveHiddenNewsCategories(false);
+          } else if (dId === 'pmPins' && Array.isArray(parsed?.peers)) {
+            pmPinnedPeersSet = new Set(parsed.peers.map(x => String(x || '').toLowerCase()).filter(Boolean));
+            try { localStorage.setItem('paperflow_pm_pins_v1', JSON.stringify(Array.from(pmPinnedPeersSet))); } catch (_) {}
+          } else if (dId === 'stars' && Array.isArray(parsed?.ids)) {
+            parsed.ids.forEach(pId => localStarredSet.add(String(pId)));
+            saveLocalStarredSet();
+          }
+        } catch (_) {}
+      });
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, OperationType.GET, `users/${uid}/private`);
+    }
+  }
+
+  async function safeFirestoreSet(docId, payload) {
+    // Legacy helper kept as a no-op guard for non-normalized prefixes so nothing pollutes /posts.
+    if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    const uid = getActiveAuthUid();
+    if (!uid) return false;
+    const dt = String(payload?.docType || '');
+    if (dt === 'bm_folders') {
+      return savePrivateUserDoc('bookmarkFolders', {
+        folders: JSON.parse(payload.foldersJson || '["Read Later"]'),
+        map: JSON.parse(payload.mapJson || '{}')
+      });
+    }
+    if (dt === 'news_prefs') {
+      return savePrivateUserDoc('newsPrefs', { hiddenCats: payload.hiddenCats || [] });
+    }
+    if (dt === 'pm_pins') {
+      return savePrivateUserDoc('pmPins', { peers: payload.peers || [] });
+    }
+    if (dt === 'channel_def' || dt === 'channel_meta') {
+      const slug = sanitizeFirestoreDocSegment(payload.slug || docId.replace(/^__ch(def|meta)__/, ''), 64);
+      if (!slug || slug.length < 2) return false;
+      try {
+        await setDoc(doc(db, 'channels', slug), {
+          slug,
+          name: String(payload.name || slug).slice(0, 60),
+          description: String(payload.description || '').slice(0, 300),
+          ownerUid: uid,
+          icon: String(payload.icon || '').slice(0, 16) || null,
+          rules: String(payload.rules || '').slice(0, 1200) || null,
+          pinnedPostId: payload.pinnedPostId ? sanitizeFirestoreDocId(payload.pinnedPostId) : null,
+          memberCount: Number(payload.memberCount) || 1,
+          updatedAt: Date.now()
+        }, { merge: true });
+        return true;
+      } catch (e) {
+        if (isQuotaError(e)) markFirestoreQuotaExhausted();
+        else logStructuredFirestoreError(e, OperationType.WRITE, `channels/${slug}`);
+        return false;
+      }
+    }
+    if (dt === 'ch_follow') {
+      const slug = sanitizeFirestoreDocSegment(payload.slug || '', 64);
+      if (!slug || slug.length < 2) return false;
+      try {
+        await setDoc(doc(db, 'channels', slug, 'followers', uid), { uid, updatedAt: Date.now() });
+        return true;
+      } catch (e) {
+        if (isQuotaError(e)) markFirestoreQuotaExhausted();
+        else logStructuredFirestoreError(e, OperationType.WRITE, `channels/${slug}/followers/${uid}`);
+        return false;
+      }
+    }
+    if (dt === 'post_vote') {
+      const postId = sanitizeFirestoreDocId(payload.postId || '');
+      const dir = Number(payload.direction) === -1 ? -1 : 1;
+      if (!postId) return false;
+      try {
+        await setDoc(doc(db, 'posts', postId, 'votes', uid), { uid, direction: dir, updatedAt: Date.now() });
+        return true;
+      } catch (e) {
+        if (isQuotaError(e)) markFirestoreQuotaExhausted();
+        else logStructuredFirestoreError(e, OperationType.WRITE, `posts/${postId}/votes/${uid}`);
+        return false;
+      }
+    }
+    if (dt === 'poll_vote') {
+      const postId = sanitizeFirestoreDocId(payload.postId || '');
+      const optionId = sanitizeFirestoreDocId(payload.optionId || '');
+      if (!postId || !optionId) return false;
+      try {
+        await setDoc(doc(db, 'posts', postId, 'pollVotes', uid), { uid, optionId, updatedAt: Date.now() });
+        return true;
+      } catch (e) {
+        if (isQuotaError(e)) markFirestoreQuotaExhausted();
+        else logStructuredFirestoreError(e, OperationType.WRITE, `posts/${postId}/pollVotes/${uid}`);
+        return false;
+      }
+    }
+    if (dt === 'user_badge' && isAdminAuth()) {
+      const targetUid = sanitizeFirestoreDocId(_uidByUsernameLower[String(payload.usernameLower || '').toLowerCase()] || '');
+      if (!targetUid) return false;
+      try {
+        await updateDoc(doc(db, 'users', targetUid), { verified: Boolean(payload.verified), updatedAt: Date.now() });
+        return true;
+      } catch (e) {
+        logStructuredFirestoreError(e, OperationType.UPDATE, `users/${targetUid}`);
+        return false;
+      }
+    }
+    return false;
   }
 
   async function safeFirestoreDelete(docId) {
     if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
-    const safeId = sanitizeFirestoreDocId(docId);
-    if (!safeId) return false;
-    try {
-      await deleteDoc(doc(db, "posts", safeId));
-      return true;
-    } catch (e) {
-      if (isQuotaError(e)) markFirestoreQuotaExhausted();
-      else logStructuredFirestoreError(e, 'delete', `posts/${safeId}`);
+    const uid = getActiveAuthUid();
+    if (!uid) return false;
+    if (docId.startsWith('__chfollow__')) {
+      const parts = docId.replace(/^__chfollow__/, '').split('__');
+      const slug = sanitizeFirestoreDocSegment(parts[0] || '', 64);
+      if (slug.length >= 2) {
+        try {
+          await deleteDoc(doc(db, 'channels', slug, 'followers', uid));
+          return true;
+        } catch (e) {
+          logStructuredFirestoreError(e, OperationType.DELETE, `channels/${slug}/followers/${uid}`);
+        }
+      }
       return false;
     }
+    if (docId.startsWith('__postvote__')) {
+      const parts = docId.replace(/^__postvote__/, '').split('__');
+      const postId = sanitizeFirestoreDocId(parts[0] || '');
+      if (postId) {
+        try {
+          await deleteDoc(doc(db, 'posts', postId, 'votes', uid));
+          return true;
+        } catch (e) {
+          logStructuredFirestoreError(e, OperationType.DELETE, `posts/${postId}/votes/${uid}`);
+        }
+      }
+      return false;
+    }
+    return false;
   }
 
   function loadBookmarkFoldersState() {
@@ -10391,14 +10628,10 @@
     bookmarkFoldersState.updatedAt = Date.now();
     const key = 'pf_bm_folders_v1_' + getSocialActorKeyForChannels();
     try { localStorage.setItem(key, JSON.stringify(bookmarkFoldersState)); } catch (e) {}
-    if (syncRemote && currentUser && currentUser.usernameLower) {
-      const u = sanitizeFirestoreDocSegment(currentUser.usernameLower, 40);
-      safeFirestoreSet(`__bmfolders__${u}`, {
-        docType: 'bm_folders',
-        usernameLower: currentUser.usernameLower,
-        foldersJson: JSON.stringify(bookmarkFoldersState.folders.slice(0, 24)),
-        mapJson: JSON.stringify(bookmarkFoldersState.map),
-        updatedAt: bookmarkFoldersState.updatedAt
+    if (syncRemote && getActiveAuthUid()) {
+      savePrivateUserDoc('bookmarkFolders', {
+        folders: bookmarkFoldersState.folders.slice(0, 24),
+        map: bookmarkFoldersState.map
       });
     }
   }
@@ -10453,15 +10686,9 @@
   function saveHiddenNewsCategories(syncRemote = true) {
     const uKey = (currentUser && currentUser.usernameLower) ? currentUser.usernameLower : 'guest';
     const arr = Array.from(hiddenNewsCategoriesSet);
-    const updatedAt = Date.now();
     try { localStorage.setItem('pf_hidden_news_cats_v1_' + uKey, JSON.stringify(arr)); } catch (e) {}
-    if (syncRemote && currentUser && currentUser.usernameLower) {
-      safeFirestoreSet(`__newsprefs__${sanitizeFirestoreDocSegment(currentUser.usernameLower, 40)}`, {
-        docType: 'news_prefs',
-        usernameLower: currentUser.usernameLower,
-        hiddenCats: arr,
-        updatedAt
-      });
+    if (syncRemote && getActiveAuthUid()) {
+      savePrivateUserDoc('newsPrefs', { hiddenCats: arr });
     }
   }
 
@@ -12847,6 +13074,11 @@
     activeChatPeerLower = cleanLower;
     activeViewMode = 'messages';
     isPmChatMenuOpen = false;
+    {
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[cleanLower] || '';
+      if (uid && peerUid) attachActiveThreadListeners(getConversationPairKey(uid, peerUid));
+    }
     window.__pmForceScrollBottom = true;
     document.body.classList.add('pm-fullscreen-open');
     const shell = document.getElementById('paperMessagesShell');
@@ -14189,38 +14421,391 @@
     });
   }
 
-  // ── USER STORAGE IN FIRESTORE ───────────────────────────────────────────────
-  function getUserDocRef(usernameLower) {
-    return doc(db, "posts", sanitizeFirestoreDocId(`__user__${usernameLower}`));
+  // ── USER STORAGE IN FIRESTORE (PUBLIC NON-PII /users/{uid}) ─────────────────
+  function getUserDocRef(uidOrUsername) {
+    const raw = String(uidOrUsername || '').trim();
+    const resolvedUid = _uidByUsernameLower[raw.toLowerCase()] || raw;
+    return doc(db, "users", sanitizeFirestoreDocId(resolvedUid));
   }
 
-  async function fetchUserRecord(usernameLower) {
+  function registerPublicUserEntry(data) {
+    if (!data || !data.usernameLower) return;
+    const uLower = String(data.usernameLower).trim().toLowerCase();
+    if (!uLower) return;
+    if (data.uid) _uidByUsernameLower[uLower] = String(data.uid);
+    usersDirectory[uLower] = {
+      uid: data.uid || _uidByUsernameLower[uLower] || null,
+      username: data.username || uLower,
+      usernameLower: uLower,
+      avatar: data.avatar || '',
+      bio: data.bio || '',
+      verified: Boolean(data.verified)
+    };
+    if (data.verified) verifiedUsersMap[uLower] = true;
+  }
+
+  async function fetchUserRecord(uidOrUsername) {
+    const raw = String(uidOrUsername || '').trim();
+    const uLower = raw.toLowerCase();
+    if (usersDirectory[uLower] && usersDirectory[uLower].uid) {
+      return usersDirectory[uLower];
+    }
     if (isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) {
-      return usersDirectory[usernameLower] || null;
+      return usersDirectory[uLower] || null;
     }
     try {
-      const snap = await getDoc(getUserDocRef(usernameLower));
-      if (snap.exists()) {
-        const data = snap.data();
-        usersDirectory[usernameLower] = {
-          username: data.username,
-          usernameLower: data.usernameLower,
-          avatar: data.avatar || '',
-          bio: data.bio || ''
-        };
+      const directUid = _uidByUsernameLower[uLower] || (raw.length > 20 ? raw : null);
+      if (directUid) {
+        const snap = await getDoc(doc(db, "users", sanitizeFirestoreDocId(directUid)));
+        if (snap.exists()) {
+          const data = snap.data();
+          registerPublicUserEntry({ ...data, uid: snap.id });
+          return data;
+        }
+      }
+      const qUser = query(usersCol, where("usernameLower", "==", uLower), limit(1));
+      const qs = await getDocs(qUser);
+      if (!qs.empty) {
+        const docSnap = qs.docs[0];
+        const data = docSnap.data();
+        registerPublicUserEntry({ ...data, uid: docSnap.id });
         return data;
       }
     } catch (e) {
       if (isQuotaError(e)) {
         markFirestoreQuotaExhausted();
-        return usersDirectory[usernameLower] || null;
+        return usersDirectory[uLower] || null;
       }
-      throw e;
+      logStructuredFirestoreError(e, OperationType.GET, `users/${raw}`);
     }
     return null;
   }
 
-  // ── REAL-TIME LISTENER (QUOTA-SAFE & BOUNDED) ────────────────────────────────
+  async function fetchPublicDirectorySnapshot() {
+    if (isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    try {
+      const [pinsSnap, channelsSnap, usersSnap] = await Promise.all([
+        getDocs(query(pinsCol, limit(30))),
+        getDocs(query(channelsCol, limit(50))),
+        getDocs(query(usersCol, limit(100)))
+      ]);
+      const nextPins = {};
+      pinsSnap.forEach(d => {
+        const data = d.data();
+        if (data?.postId) {
+          nextPins[data.postId] = { docId: d.id, pinnedAt: Number(data.pinnedAt) || Date.now() };
+        }
+      });
+      pinnedPostsMap = nextPins;
+
+      const nextChDefs = {};
+      channelsSnap.forEach(d => {
+        const data = d.data();
+        const slug = String(data?.slug || d.id).trim().toLowerCase();
+        if (slug) {
+          nextChDefs[slug] = { ...data, slug };
+          if (data.rules || data.pinnedPostId) {
+            channelMetaBySlug[slug] = { rules: data.rules || '', pinnedPostId: data.pinnedPostId || '', ownerUid: data.ownerUid || '' };
+          }
+        }
+      });
+      firestoreChannelsBySlug = nextChDefs;
+      const mergedChannelsMap = new Map();
+      (publicChannelsList || []).forEach(c => { if (c && c.slug) mergedChannelsMap.set(c.slug, c); });
+      Object.values(nextChDefs).forEach(fc => {
+        const existing = mergedChannelsMap.get(fc.slug);
+        mergedChannelsMap.set(fc.slug, existing ? { ...existing, ...fc } : fc);
+      });
+      if (mergedChannelsMap.size > 0) {
+        publicChannelsList = Array.from(mergedChannelsMap.values());
+        renderChannelSelectOptions();
+      }
+
+      usersSnap.forEach(d => registerPublicUserEntry({ ...d.data(), uid: d.id }));
+      if (typeof renderAll === 'function') renderAll();
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, OperationType.LIST, 'pins|channels|users');
+    }
+  }
+
+  async function fetchAdminReports() {
+    if (!isAdminAuth() || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    try {
+      const snap = await getDocs(query(reportsCol, orderBy("createdAt", "desc"), limit(50)));
+      const nextReports = {};
+      snap.forEach(d => {
+        const data = d.data();
+        const pId = data?.postId;
+        if (!pId) return;
+        if (!nextReports[pId]) nextReports[pId] = [];
+        nextReports[pId].push({
+          docId: d.id,
+          postId: pId,
+          reporterUid: data.reporterUid || '',
+          reporterUsername: data.reporterUsername || 'Reader',
+          reason: data.reason || 'Reported flow',
+          flowTitleSnapshot: data.flowTitleSnapshot || '',
+          flowBodySnapshot: data.flowBodySnapshot || '',
+          flowAuthorSnapshot: data.flowAuthorSnapshot || '',
+          createdAt: Number(data.createdAt) || Date.now()
+        });
+      });
+      reportsByPost = nextReports;
+      if (typeof renderAll === 'function') renderAll();
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, OperationType.LIST, 'reports');
+    }
+  }
+
+  async function loadCommentsForPost(postId) {
+    if (!postId || loadedCommentsPostIds.has(postId) || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    loadedCommentsPostIds.add(postId);
+    try {
+      const qComments = query(
+        collection(db, "posts", postId, "comments"),
+        orderBy("createdAt", "asc"),
+        limit(COMMENTS_PAGE_SIZE)
+      );
+      const snap = await getDocs(qComments);
+      commentsByPost[postId] = snap.docs.map(d => {
+        const data = d.data();
+        if (data.authorUsername) {
+          registerPublicUserEntry({
+            uid: data.authorUid,
+            username: data.author,
+            usernameLower: data.authorUsername,
+            avatar: data.authorAvatar,
+            bio: data.authorBio
+          });
+        }
+        return {
+          docId: d.id,
+          id: d.id,
+          postId,
+          parentCommentId: data.parentCommentId || null,
+          replyToAuthor: data.replyToAuthor || null,
+          author: data.author || 'Anonymous',
+          authorUid: data.authorUid || '',
+          authorUsername: data.authorUsername || null,
+          authorAvatar: data.authorAvatar || '',
+          authorBio: data.authorBio || '',
+          text: data.body || '',
+          createdAt: Number(data.createdAt) || Date.now()
+        };
+      });
+      cardDomCache.delete(postId);
+      if (typeof renderFeed === 'function') renderFeed();
+    } catch (e) {
+      loadedCommentsPostIds.delete(postId);
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, OperationType.LIST, `posts/${postId}/comments`);
+    }
+  }
+
+  function detachPrivateMessageListeners() {
+    if (unsubscribeConversations) { try { unsubscribeConversations(); } catch (_) {} unsubscribeConversations = null; }
+    detachActiveThreadListeners();
+  }
+
+  function detachActiveThreadListeners() {
+    if (unsubscribeThreadMessages) { try { unsubscribeThreadMessages(); } catch (_) {} unsubscribeThreadMessages = null; }
+    if (unsubscribeThreadReactions) { try { unsubscribeThreadReactions(); } catch (_) {} unsubscribeThreadReactions = null; }
+    if (unsubscribeThreadReceipts) { try { unsubscribeThreadReceipts(); } catch (_) {} unsubscribeThreadReceipts = null; }
+    if (unsubscribeThreadTyping) { try { unsubscribeThreadTyping(); } catch (_) {} unsubscribeThreadTyping = null; }
+    activeSubscribedPairKey = null;
+  }
+
+  function attachInboxRealtimeListener() {
+    if (unsubscribeConversations) { try { unsubscribeConversations(); } catch (_) {} unsubscribeConversations = null; }
+    const uid = getActiveAuthUid();
+    if (!uid || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    const qInbox = query(
+      conversationsCol,
+      where("participants", "array-contains", uid),
+      orderBy("updatedAt", "desc"),
+      limit(INBOX_PAGE_SIZE)
+    );
+    unsubscribeConversations = onSnapshot(qInbox, (snap) => {
+      const nextReqs = {};
+      snap.forEach(d => {
+        const data = d.data();
+        const pk = data.pairKey || d.id;
+        nextReqs[pk] = {
+          docId: d.id,
+          pairKey: pk,
+          participants: data.participants || [],
+          fromUid: data.fromUid || '',
+          toUid: data.toUid || '',
+          fromUser: String(data.fromDisplay || data.fromUid || '').toLowerCase(),
+          fromDisplay: data.fromDisplay || data.fromUid,
+          toUser: String(data.toDisplay || data.toUid || '').toLowerCase(),
+          toDisplay: data.toDisplay || data.toUid,
+          status: data.status || 'pending',
+          blockedBy: data.blockedByUid || null,
+          encryptedNote: data.encryptedNote || '',
+          updatedAt: Number(data.updatedAt) || 0,
+          lastMessageAt: Number(data.lastMessageAt) || Number(data.updatedAt) || 0
+        };
+        if (data.status !== 'blocked' && data.encryptedNote) {
+          queueDecryptPaperRecord(d.id, data.encryptedNote, nextReqs[pk].fromUser, nextReqs[pk].toUser);
+        }
+      });
+      msgRequestsByPair = nextReqs;
+      if (activeViewMode === 'messages') renderPaperMessagesUI();
+    }, (err) => {
+      if (isQuotaError(err)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(err, OperationType.LIST, 'conversations');
+    });
+  }
+
+  function attachActiveThreadListeners(pairKey) {
+    if (!pairKey || activeSubscribedPairKey === pairKey) return;
+    detachActiveThreadListeners();
+    const uid = getActiveAuthUid();
+    if (!uid || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return;
+    activeSubscribedPairKey = pairKey;
+
+    const qMsgs = query(
+      collection(db, "conversations", pairKey, "messages"),
+      orderBy("createdAt", "desc"),
+      limit(MESSAGES_PAGE_SIZE)
+    );
+    unsubscribeThreadMessages = onSnapshot(qMsgs, (snap) => {
+      oldestMessageDocSnapByPair[pairKey] = snap.docs[snap.docs.length - 1] || null;
+      hasMoreMessagesByPair[pairKey] = snap.docs.length === MESSAGES_PAGE_SIZE;
+      const list = snap.docs.map(d => {
+        const data = d.data();
+        const fromLower = String(data.fromDisplay || data.fromUid || '').toLowerCase();
+        const toLower = String(data.toDisplay || data.toUid || '').toLowerCase();
+        const msgObj = {
+          docId: d.id,
+          pairKey,
+          fromUid: data.fromUid || '',
+          toUid: data.toUid || '',
+          fromUser: fromLower,
+          fromDisplay: data.fromDisplay || fromLower,
+          toUser: toLower,
+          toDisplay: data.toDisplay || toLower,
+          encryptedBody: data.body || '',
+          encryptedImage: (typeof data.imageUrl === 'string' && data.imageUrl) ? data.imageUrl : '',
+          isRequestNote: Boolean(data.isRequestNote),
+          editedAt: Number(data.editedAt) || 0,
+          createdAt: Number(data.createdAt) || Date.now()
+        };
+        queueDecryptPaperRecord(d.id, msgObj.encryptedBody, fromLower, toLower, msgObj.encryptedImage);
+        return msgObj;
+      }).reverse();
+      paperMessagesByPair[pairKey] = list;
+      if (activeViewMode === 'messages') renderPaperMessagesUI();
+    }, (err) => {
+      if (isQuotaError(err)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(err, OperationType.LIST, `conversations/${pairKey}/messages`);
+    });
+
+    unsubscribeThreadReactions = onSnapshot(
+      query(collection(db, "conversations", pairKey, "reactions"), limit(100)),
+      (snap) => {
+        const nextReacts = {};
+        snap.forEach(d => {
+          const data = d.data();
+          if (data.msgId && data.userUid && data.emoji) {
+            if (!nextReacts[data.msgId]) nextReacts[data.msgId] = {};
+            nextReacts[data.msgId][data.userUid] = data.emoji;
+          }
+        });
+        pmReactionsByMsg = { ...pmReactionsByMsg, ...nextReacts };
+        if (activeViewMode === 'messages') renderPaperMessagesUI();
+      },
+      (err) => logStructuredFirestoreError(err, OperationType.LIST, `conversations/${pairKey}/reactions`)
+    );
+
+    unsubscribeThreadReceipts = onSnapshot(
+      query(collection(db, "conversations", pairKey, "receipts"), limit(4)),
+      (snap) => {
+        const map = {};
+        snap.forEach(d => {
+          const data = d.data();
+          if (data.uid) map[data.uid] = Number(data.lastReadAt) || 0;
+        });
+        pmReceiptsByPair[pairKey] = map;
+        if (activeViewMode === 'messages') renderPaperMessagesUI();
+      },
+      (err) => logStructuredFirestoreError(err, OperationType.LIST, `conversations/${pairKey}/receipts`)
+    );
+
+    unsubscribeThreadTyping = onSnapshot(
+      query(collection(db, "conversations", pairKey, "typing"), limit(4)),
+      (snap) => {
+        const map = {};
+        const cutoff = Date.now() - 10000;
+        snap.forEach(d => {
+          const data = d.data();
+          if (data.uid && data.isTyping && (Number(data.updatedAt) || 0) > cutoff) {
+            map[data.uid] = Number(data.updatedAt) || 0;
+          }
+        });
+        pmTypingByPair[pairKey] = map;
+        if (activeViewMode === 'messages') renderPaperMessagesUI();
+      },
+      (err) => logStructuredFirestoreError(err, OperationType.LIST, `conversations/${pairKey}/typing`)
+    );
+  }
+
+  window.loadOlderMessages = async function (pairKey) {
+    const cursor = oldestMessageDocSnapByPair[pairKey];
+    if (!pairKey || !cursor || !hasMoreMessagesByPair[pairKey]) return;
+    try {
+      const qOlder = query(
+        collection(db, "conversations", pairKey, "messages"),
+        orderBy("createdAt", "desc"),
+        startAfter(cursor),
+        limit(MESSAGES_PAGE_SIZE)
+      );
+      const snap = await getDocs(qOlder);
+      oldestMessageDocSnapByPair[pairKey] = snap.docs[snap.docs.length - 1] || cursor;
+      hasMoreMessagesByPair[pairKey] = snap.docs.length === MESSAGES_PAGE_SIZE;
+      const older = snap.docs.map(d => {
+        const data = d.data();
+        const fromLower = String(data.fromDisplay || data.fromUid || '').toLowerCase();
+        const toLower = String(data.toDisplay || data.toUid || '').toLowerCase();
+        const msgObj = {
+          docId: d.id, pairKey, fromUid: data.fromUid || '', toUid: data.toUid || '',
+          fromUser: fromLower, fromDisplay: data.fromDisplay || fromLower,
+          toUser: toLower, toDisplay: data.toDisplay || toLower,
+          encryptedBody: data.body || '', encryptedImage: data.imageUrl || '',
+          isRequestNote: Boolean(data.isRequestNote), editedAt: Number(data.editedAt) || 0,
+          createdAt: Number(data.createdAt) || Date.now()
+        };
+        queueDecryptPaperRecord(d.id, msgObj.encryptedBody, fromLower, toLower, msgObj.encryptedImage);
+        return msgObj;
+      }).reverse();
+      const existing = paperMessagesByPair[pairKey] || [];
+      const seenIds = new Set(existing.map(m => m.docId));
+      paperMessagesByPair[pairKey] = [...older.filter(m => !seenIds.has(m.docId)), ...existing];
+      if (activeViewMode === 'messages') renderPaperMessagesUI();
+    } catch (e) {
+      logStructuredFirestoreError(e, OperationType.LIST, `conversations/${pairKey}/messages`);
+    }
+  };
+
+  function hydratePostDoc(docSnap) {
+    const data = docSnap.data();
+    const id = docSnap.id;
+    if (data.authorUsername) {
+      registerPublicUserEntry({
+        uid: data.authorUid,
+        username: data.alias || data.authorUsername,
+        usernameLower: data.authorUsername,
+        avatar: data.authorAvatar,
+        bio: data.authorBio
+      });
+    }
+    return { id, ...data };
+  }
+
+  // ── REAL-TIME LISTENER (SCOPED, PAGINATED /posts ONLY) ──────────────────────
   function attachPostsRealtimeListener() {
     if (unsubscribePostsSnapshot) {
       try { unsubscribePostsSnapshot(); } catch (e) {}
@@ -14230,11 +14815,8 @@
     const cooldownLeft = getQuotaCooldownRemainingMs();
     if (cooldownLeft > 0) {
       isFirestoreQuotaExhausted = true;
-      if (!allPosts || allPosts.length === 0) {
-        allPosts = loadInitialCachedBoardPosts();
-      }
-      const boardFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news').length;
-      setStatus('quota', `Offline Cache — ${boardFlowsCount} flows loaded`);
+      if (!allPosts || allPosts.length === 0) allPosts = loadInitialCachedBoardPosts();
+      setStatus('quota', `Offline Cache — ${allPosts.length} flows loaded`);
       loadServerBoardCacheFallback().catch(() => {});
       if (typeof renderAll === 'function') renderAll();
       if (!quotaCooldownRetryTimer) {
@@ -14248,7 +14830,12 @@
       return;
     }
 
-    const q = query(postsCol, orderBy("ts", "desc"), limit(500));
+    const qPosts = query(
+      postsCol,
+      orderBy("ts", "desc"),
+      orderBy(documentId(), "desc"),
+      limit(FEED_PAGE_SIZE)
+    );
 
     if (firestoreConnectWatchdog) {
       clearTimeout(firestoreConnectWatchdog);
@@ -14258,785 +14845,173 @@
     firestoreConnectWatchdog = setTimeout(() => {
       firestoreConnectWatchdog = null;
       if (receivedSnapshotForListener) return;
-      if (!allPosts || allPosts.length === 0) {
-        allPosts = loadInitialCachedBoardPosts();
-      }
-      const boardFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news').length;
-      if (boardFlowsCount > 0) {
-        setStatus('live', `Live — ${boardFlowsCount} flow${boardFlowsCount !== 1 ? 's' : ''} loaded (syncing…)`);
-      } else {
-        setStatus('live', 'Paper Flow — Ready (syncing…)');
-      }
+      if (!allPosts || allPosts.length === 0) allPosts = loadInitialCachedBoardPosts();
+      setStatus('live', 'Paper Flow — Ready (syncing…)');
       loadServerBoardCacheFallback().catch(() => {});
       if (typeof renderAll === 'function') renderAll();
     }, 4500);
 
-    unsubscribePostsSnapshot = onSnapshot(q,
-    (snapshot) => {
+    unsubscribePostsSnapshot = onSnapshot(qPosts, (snapshot) => {
       receivedSnapshotForListener = true;
       if (firestoreConnectWatchdog) {
         clearTimeout(firestoreConnectWatchdog);
         firestoreConnectWatchdog = null;
       }
-      const nextPosts = [];
-      const nextLikes = {};
-      const nextStars = {};
-      const nextComments = {};
-      const nextPins = {};
-      const nextReports = {};
-      const nextMsgRequests = {};
-      const nextPaperMessages = {};
-      const nextAiNews = {};
-      const nextChDefs = {};
-      const nextChMeta = {};
-      const nextChFollows = {};
-      const nextUFollows = {};
-      const nextVotes = {};
-      const nextPollDefs = {};
-      const nextPollVotes = {};
-      const nextBadges = {};
-      const nextBmFolders = {};
-      const nextNewsPrefs = {};
-      const nextPmTyping = {};
-      const nextPmReceipts = {};
-      const nextPmReactions = {};
-      const nextPmPins = {};
+      lastPostDocSnap = snapshot.docs[snapshot.docs.length - 1] || null;
+      hasMorePosts = snapshot.docs.length === FEED_PAGE_SIZE;
 
-      function registerUserInDirectory(uLowerRaw, displayRaw, avatarRaw, bioRaw) {
-        const uLower = String(uLowerRaw || '').trim().toLowerCase();
-        if (!uLower || uLower === 'anonymous' || uLower === 'reader') return;
-        if (!usersDirectory[uLower]) {
-          usersDirectory[uLower] = {
-            username: displayRaw || uLower,
-            usernameLower: uLower,
-            avatar: avatarRaw || '',
-            bio: bioRaw || ''
-          };
-        } else {
-          if (avatarRaw && !usersDirectory[uLower].avatar) usersDirectory[uLower].avatar = avatarRaw;
-          if (bioRaw && !usersDirectory[uLower].bio) usersDirectory[uLower].bio = bioRaw;
-        }
-      }
+      const freshFirstPage = snapshot.docs.map(hydratePostDoc).filter(p => !deletedPostIdsSet.has(p.id));
+      const freshIds = new Set(freshFirstPage.map(p => p.id));
+      const preservedOlder = (allPosts || []).filter(p => !freshIds.has(p.id) && !deletedPostIdsSet.has(p.id) && p.__fromLoadMore);
+      allPosts = [...freshFirstPage, ...preservedOlder];
 
-      snapshot.docs.forEach(docSnap => {
-        const id = docSnap.id;
-        const data = docSnap.data();
-
-        // 1. User Record
-        if (id.startsWith('__user__') || data.docType === 'user') {
-          if (data.usernameLower) {
-            usersDirectory[data.usernameLower] = {
-              username: data.username || data.alias,
-              usernameLower: data.usernameLower,
-              avatar: data.avatar || '',
-              bio: data.bio || ''
-            };
-            // Live cross-device profile sync when signed in with the same account on Website & Android APK
-            if (currentUser && currentUser.usernameLower === data.usernameLower) {
-              const nextAvatar = data.avatar || '';
-              const nextBio = typeof data.bio === 'string' ? data.bio : '';
-              const nextUsername = data.username || data.alias || currentUser.username;
-              if (currentUser.avatar !== nextAvatar || currentUser.bio !== nextBio || currentUser.username !== nextUsername) {
-                currentUser.avatar = nextAvatar;
-                currentUser.bio = nextBio;
-                currentUser.username = nextUsername;
-                try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentUser)); } catch (e) {}
-                renderAuthUI();
-              }
-            }
-          }
-          return;
-        }
-
-        // 2. Pin Record (Marvelist Developer Pin)
-        if (id.startsWith('__pin__') || data.docType === 'pin') {
-          const pId = data.postId;
-          if (pId) {
-            nextPins[pId] = {
-              docId: id,
-              pinnedAt: data.pinnedAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
-            };
-          }
-          return;
-        }
-
-        // 3. Star Record (with optional full post archive for cross-device & offline phone storage)
-        if (id.startsWith('__star__') || data.docType === 'star') {
-          const pId = data.postId;
-          if (pId) {
-            if (!nextStars[pId]) nextStars[pId] = [];
-            nextStars[pId].push({
-              docId: id,
-              actorKey: data.actorKey,
-              alias: data.alias,
-              archivedPostJson: data.archivedPostJson || null
-            });
-          }
-          return;
-        }
-
-        // 3b. Per-User News Preference Database Record
-        if (id.startsWith('__userdb__') || data.docType === 'user_news_db') {
-          const uKey = String(data.usernameLower || id.replace(/^__userdb__/, '')).trim().toLowerCase();
-          if (uKey && data.dbPayloadJson) {
-            try {
-              const parsedDb = JSON.parse(data.dbPayloadJson);
-              if (parsedDb && typeof parsedDb === 'object') {
-                remoteUserNewsDatabases[uKey] = parsedDb;
-                if (currentUser && currentUser.usernameLower === uKey && (parsedDb.updatedAt || 0) > (userNewsDb.updatedAt || 0)) {
-                  userNewsDb = parsedDb;
-                  saveUserNewsDb();
-                }
-              }
-            } catch (e) {}
-          }
-          return;
-        }
-
-        // 4. Like Record
-        if (id.startsWith('__like__') || data.docType === 'like') {
-          const pId = data.postId;
-          if (pId) {
-            if (!nextLikes[pId]) nextLikes[pId] = [];
-            nextLikes[pId].push({
-              docId: id,
-              actorKey: data.actorKey,
-              alias: data.alias
-            });
-          }
-          return;
-        }
-
-        // 5. Comment Record
-        if (id.startsWith('__comment__') || data.docType === 'comment') {
-          const pId = data.postId;
-          if (data.authorUsername) {
-            registerUserInDirectory(data.authorUsername, data.author || data.alias, data.authorAvatar, data.authorBio);
-          }
-          if (pId) {
-            if (!nextComments[pId]) nextComments[pId] = [];
-            nextComments[pId].push({
-              docId: id,
-              id: id,
-              postId: pId,
-              parentCommentId: data.parentCommentId || null,
-              replyToAuthor: data.replyToAuthor || null,
-              author: data.author || data.alias || 'Anonymous',
-              authorUsername: data.authorUsername || null,
-              authorAvatar: data.authorAvatar || '',
-              authorBio: data.authorBio || '',
-              ownerToken: data.ownerToken || '',
-              text: data.body || '',
-              createdAt: data.createdAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
-            });
-          }
-          return;
-        }
-
-        // 6. Paper Messages Request / Block Record
-        if (id.startsWith('__msgreq__') || data.docType === 'msg_request') {
-          const pk = data.pairKey;
-          if (pk && data.fromUser && data.toUser) {
-            registerUserInDirectory(data.fromUser, data.fromDisplay);
-            registerUserInDirectory(data.toUser, data.toDisplay);
-            nextMsgRequests[pk] = {
-              docId: id,
-              pairKey: pk,
-              fromUser: String(data.fromUser).toLowerCase(),
-              fromDisplay: data.fromDisplay || data.fromUser,
-              toUser: String(data.toUser).toLowerCase(),
-              toDisplay: data.toDisplay || data.toUser,
-              status: data.status || 'pending',
-              blockedBy: data.blockedBy ? String(data.blockedBy).toLowerCase() : null,
-              encryptedNote: data.body || '',
-              updatedAt: data.updatedAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
-            };
-            if (data.status !== 'blocked') {
-              queueDecryptPaperRecord(id, data.body || '', data.fromUser, data.toUser);
-            }
-          }
-          return;
-        }
-
-        // 7. Paper Messages Encrypted Chat Bubble Record
-        if (id.startsWith('__pm__') || data.docType === 'paper_msg') {
-          const pk = data.pairKey;
-          if (pk && data.fromUser && data.toUser) {
-            registerUserInDirectory(data.fromUser, data.fromDisplay);
-            registerUserInDirectory(data.toUser, data.toDisplay);
-            if (!nextPaperMessages[pk]) nextPaperMessages[pk] = [];
-            const msgObj = {
-              docId: id,
-              pairKey: pk,
-              fromUser: String(data.fromUser).toLowerCase(),
-              fromDisplay: data.fromDisplay || data.fromUser,
-              toUser: String(data.toUser).toLowerCase(),
-              toDisplay: data.toDisplay || data.toUser,
-              encryptedBody: data.body || '',
-              encryptedImage: (typeof data.imageUrl === 'string' && data.imageUrl) ? data.imageUrl : '',
-              isRequestNote: Boolean(data.isRequestNote),
-              editedAt: Number(data.editedAt) || 0,
-              createdAt: data.createdAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
-            };
-            nextPaperMessages[pk].push(msgObj);
-            queueDecryptPaperRecord(id, data.body || '', data.fromUser, data.toUser, msgObj.encryptedImage);
-          }
-          return;
-        }
-
-        // 7b. Paper Messages Typing Indicator Record
-        if (id.startsWith('__pmtyping__') || data.docType === 'pm_typing') {
-          const pk = String(data.pairKey || '').trim();
-          const u = String(data.userLower || '').trim().toLowerCase();
-          if (pk && u) {
-            if (!nextPmTyping[pk]) nextPmTyping[pk] = {};
-            if (data.isTyping && (Number(data.updatedAt) || 0) > Date.now() - 10000) {
-              nextPmTyping[pk][u] = Number(data.updatedAt) || 0;
-            }
-          }
-          return;
-        }
-
-        // 7c. Paper Messages Read Receipt Record
-        if (id.startsWith('__pmread__') || data.docType === 'pm_receipt') {
-          const pk = String(data.pairKey || '').trim();
-          const u = String(data.userLower || '').trim().toLowerCase();
-          const lr = Number(data.lastReadAt) || 0;
-          if (pk && u && lr > 0) {
-            if (!nextPmReceipts[pk]) nextPmReceipts[pk] = {};
-            nextPmReceipts[pk][u] = Math.max(nextPmReceipts[pk][u] || 0, lr);
-          }
-          return;
-        }
-
-        // 7d. Paper Messages Emoji Reaction Record
-        if (id.startsWith('__pmreact__') || data.docType === 'pm_reaction') {
-          const mId = String(data.msgDocId || '').trim();
-          const u = String(data.userLower || '').trim().toLowerCase();
-          const emoji = String(data.emoji || '').trim();
-          if (mId && u && emoji) {
-            if (!nextPmReactions[mId]) nextPmReactions[mId] = {};
-            nextPmReactions[mId][u] = emoji;
-          }
-          return;
-        }
-
-        // 7e. Paper Messages Pinned Chats Record
-        if (id.startsWith('__pmpins__') || data.docType === 'pm_pins') {
-          const u = String(data.userLower || '').trim().toLowerCase();
-          if (u && Array.isArray(data.peers)) {
-            nextPmPins[u] = data.peers.map(x => String(x || '').toLowerCase()).filter(Boolean);
-          }
-          return;
-        }
-
-        // 8. Flow Report Record
-        if (id.startsWith('__report__') || data.docType === 'report') {
-          const pId = data.postId;
-          if (pId) {
-            if (!nextReports[pId]) nextReports[pId] = [];
-            nextReports[pId].push({
-              docId: id,
-              postId: pId,
-              actorKey: data.actorKey || '',
-              reporterUsername: data.reporterUsername || data.alias || 'Reader',
-              reason: data.reason || data.body || 'Reported flow',
-              flowTitleSnapshot: data.flowTitleSnapshot || '',
-              flowBodySnapshot: data.flowBodySnapshot || '',
-              flowAuthorSnapshot: data.flowAuthorSnapshot || '',
-              createdAt: data.createdAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
-            });
-          }
-          return;
-        }
-
-        // 9. AI-Summarized Tech & AI News Record (Shown ONLY in the News Column, NEVER in All Flows)
-        // Enforces 10-day retention window unless starred & saved in memory by the user
-        if (id.startsWith('__ainews__') || data.docType === 'ai_news' || data.isAiNews) {
-          const pubMs = Number(data.publishedAt || data.createdAt) || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now());
-          const tenDaysCutoff = Date.now() - (10 * 24 * 60 * 60 * 1000);
-          const starredByUser = isPostStarredByCurrentUser(id) || Boolean(starredPostsArchiveMap && starredPostsArchiveMap[id]);
-          if (pubMs < tenDaysCutoff && !starredByUser) {
-            return;
-          }
-          nextAiNews[id] = {
-            id,
-            ...data,
-            tag: 'news',
-            isAiNews: true,
-            summarizedByAi: true,
-            docType: 'ai_news',
-            publishedAt: pubMs,
-            createdAt: pubMs,
-            ts: pubMs
-          };
-          return;
-        }
-
-        // 9b. v1.0.8 Firestore-Synced Social & Moderation Records
-        if (id.startsWith('__chdef__') || data.docType === 'channel_def') {
-          const slug = String(data.slug || id.replace(/^__chdef__/, '')).trim().toLowerCase();
-          if (slug) {
-            nextChDefs[slug] = {
-              slug,
-              name: data.name || slug,
-              tagline: data.tagline || '',
-              description: data.description || '',
-              icon: data.icon || '✦',
-              accent: data.accent || '#c84b2f',
-              coverGradient: data.coverGradient || '',
-              coverImage: data.coverImage || '',
-              rules: Array.isArray(data.rules) ? data.rules : [],
-              linkedNewsSectors: Array.isArray(data.linkedNewsSectors) ? data.linkedNewsSectors : [],
-              creatorUsername: String(data.creatorUsername || 'marvelist').toLowerCase(),
-              createdAt: Number(data.createdAt) || Date.now(),
-              memberCount: Number(data.memberCount) || 1,
-              postCount: Number(data.postCount) || 0,
-              verified: Boolean(data.verified)
-            };
-          }
-          return;
-        }
-        if (id.startsWith('__chmeta__') || data.docType === 'channel_meta') {
-          const slug = String(data.slug || id.replace(/^__chmeta__/, '')).trim().toLowerCase();
-          if (slug) {
-            nextChMeta[slug] = {
-              mods: Array.isArray(data.mods) ? data.mods.map(u => String(u).toLowerCase()) : [],
-              banned: Array.isArray(data.banned) ? data.banned.map(u => String(u).toLowerCase()) : [],
-              pinnedPostIds: Array.isArray(data.pinnedPostIds) ? data.pinnedPostIds : []
-            };
-          }
-          return;
-        }
-        if (id.startsWith('__chfollow__') || data.docType === 'ch_follow') {
-          const slug = String(data.slug || '').trim().toLowerCase();
-          const ak = String(data.actorKey || '').trim();
-          if (slug && ak) {
-            if (!nextChFollows[slug]) nextChFollows[slug] = new Set();
-            nextChFollows[slug].add(ak);
-          }
-          return;
-        }
-        if (id.startsWith('__ufollow__') || data.docType === 'user_follow') {
-          const target = String(data.targetUser || '').trim().toLowerCase();
-          const ak = String(data.actorKey || '').trim();
-          if (target && ak) {
-            if (!nextUFollows[target]) nextUFollows[target] = new Set();
-            nextUFollows[target].add(ak);
-          }
-          return;
-        }
-        if (id.startsWith('__vote__') || data.docType === 'post_vote') {
-          const pId = String(data.postId || '').trim();
-          const ak = String(data.actorKey || '').trim();
-          const dir = Number(data.direction) || 0;
-          if (pId && ak && (dir === 1 || dir === -1)) {
-            if (!nextVotes[pId]) nextVotes[pId] = {};
-            nextVotes[pId][ak] = dir;
-          }
-          return;
-        }
-        if (id.startsWith('__polldef__') || data.docType === 'poll_def') {
-          const pId = String(data.postId || id.replace(/^__polldef__/, '')).trim();
-          if (pId && Array.isArray(data.options) && data.options.length >= 2) {
-            nextPollDefs[pId] = {
-              question: data.question || '',
-              expiresAt: data.expiresAt || null,
-              options: data.options
-            };
-          }
-          return;
-        }
-        if (id.startsWith('__pollvote__') || data.docType === 'poll_vote') {
-          const pId = String(data.postId || '').trim();
-          const ak = String(data.actorKey || '').trim();
-          const optId = String(data.optionId || '').trim();
-          if (pId && ak && optId) {
-            if (!nextPollVotes[pId]) nextPollVotes[pId] = {};
-            nextPollVotes[pId][ak] = optId;
-          }
-          return;
-        }
-        if (id.startsWith('__badge__') || data.docType === 'user_badge') {
-          const u = String(data.usernameLower || id.replace(/^__badge__/, '')).trim().toLowerCase();
-          if (u && data.verified) nextBadges[u] = true;
-          return;
-        }
-        if (id.startsWith('__bmfolders__') || data.docType === 'bm_folders') {
-          const u = String(data.usernameLower || id.replace(/^__bmfolders__/, '')).trim().toLowerCase();
-          if (u) {
-            try {
-              nextBmFolders[u] = {
-                folders: JSON.parse(data.foldersJson || '["Read Later"]'),
-                map: JSON.parse(data.mapJson || '{}'),
-                updatedAt: Number(data.updatedAt) || 0
-              };
-            } catch (e) {}
-          }
-          return;
-        }
-        if (id.startsWith('__newsprefs__') || data.docType === 'news_prefs') {
-          const u = String(data.usernameLower || id.replace(/^__newsprefs__/, '')).trim().toLowerCase();
-          if (u && Array.isArray(data.hiddenCats)) {
-            nextNewsPrefs[u] = { hiddenCats: data.hiddenCats, updatedAt: Number(data.updatedAt) || 0 };
-          }
-          return;
-        }
-
-        // 10. Standard Flow Post
-        nextPosts.push({ id, ...data });
-        if (data.authorUsername) {
-          registerUserInDirectory(data.authorUsername, data.alias || data.authorUsername, data.authorAvatar, data.authorBio);
-        } else if (data.alias && data.alias.toLowerCase() !== 'anonymous') {
-          registerUserInDirectory(data.alias.toLowerCase(), data.alias, data.authorAvatar, data.authorBio);
-        }
+      allPosts.forEach(p => {
+        if (Array.isArray(p.gallery) && p.gallery.length > 0 && !postGalleriesMap[p.id]) postGalleriesMap[p.id] = p.gallery;
+        if (p.linkPreview && p.linkPreview.url && !postLinkPreviewsMap[p.id]) postLinkPreviewsMap[p.id] = p.linkPreview;
       });
-
-      Object.keys(nextComments).forEach(pId => {
-        nextComments[pId].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      });
-
-      Object.keys(nextPaperMessages).forEach(pk => {
-        nextPaperMessages[pk].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      });
-
-      // Detect newly added replies to currentUser's flows for Mobile & Laptop Notifications
-      const newlyArrivedRepliesForMe = [];
-      Object.values(nextComments).forEach(commentList => {
-        commentList.forEach(c => {
-          if (!seenReplyIdsSet.has(c.docId)) {
-            seenReplyIdsSet.add(c.docId);
-            if (hasInitialSnapshotLoaded && currentUser) {
-              const targetPost = nextPosts.find(p => p.id === c.postId);
-              if (targetPost && isPostAuthoredByUser(targetPost, currentUser)) {
-                newlyArrivedRepliesForMe.push({ comment: c, post: targetPost });
-              }
-            }
-          }
-        });
-      });
-
-      // Also detect newly arrived Paper Messages for currentUser
-      const newlyArrivedPMsForMe = [];
-      Object.values(nextPaperMessages).forEach(msgList => {
-        msgList.forEach(m => {
-          if (!seenReplyIdsSet.has(m.docId)) {
-            seenReplyIdsSet.add(m.docId);
-            if (hasInitialSnapshotLoaded && currentUser && m.toUser === currentUser.usernameLower && m.fromUser !== currentUser.usernameLower) {
-              newlyArrivedPMsForMe.push(m);
-            }
-          }
-        });
-      });
-
-      // Detect newly arrived Message Requests for currentUser
-      const newlyArrivedReqsForMe = [];
-      Object.values(nextMsgRequests).forEach(req => {
-        if (!seenReplyIdsSet.has(req.docId)) {
-          seenReplyIdsSet.add(req.docId);
-          if (hasInitialSnapshotLoaded && currentUser && req.toUser === currentUser.usernameLower && req.fromUser !== currentUser.usernameLower && req.status === 'pending') {
-            newlyArrivedReqsForMe.push(req);
-          }
-        }
-      });
-
-      // Detect newly arrived Developer Flows for instant notifications
-      const newlyArrivedDevFlows = [];
-      nextPosts.forEach(p => {
-        const devKey = `dev_${p.id}`;
-        if (!seenReplyIdsSet.has(devKey)) {
-          seenReplyIdsSet.add(devKey);
-          if (hasInitialSnapshotLoaded) {
-            const authorIsDev = isDeveloperUser(p.authorUsername || p.alias);
-            if (authorIsDev) {
-              newlyArrivedDevFlows.push(p);
-            }
-          }
-        }
-      });
-
+      saveCachedBoardPosts(allPosts);
       if (!hasInitialSnapshotLoaded) {
         hasInitialSnapshotLoaded = true;
-        saveSeenReplyIdsSet();
-        // Check if opened via notification URL ?flow= or ?post=
         const urlParams = new URLSearchParams(window.location.search);
         const targetFlowId = urlParams.get('flow') || urlParams.get('post');
-        if (targetFlowId) {
-          setTimeout(() => jumpToFlowFromReply(targetFlowId), 200);
-        }
-      } else {
-        if (newlyArrivedRepliesForMe.length > 0 || newlyArrivedPMsForMe.length > 0 || newlyArrivedReqsForMe.length > 0 || newlyArrivedDevFlows.length > 0) {
-          saveSeenReplyIdsSet();
-        }
-        newlyArrivedRepliesForMe.forEach(({ comment, post }) => {
-          const replier = comment.authorUsername ? `@${comment.author}` : (comment.author || 'Someone');
-          const flowLabel = post.title
-            ? `"${post.title.slice(0, 42)}"`
-            : (post.hasEmptyBody ? 'your media flow' : `"${(post.body || '').slice(0, 42)}…"`);
-          sendSystemAndInAppReplyNotification({
-            title: `${replier} replied to ${flowLabel}`,
-            body: comment.text || 'New reply on your flow',
-            postId: post.id
-          });
-        });
-
-        newlyArrivedDevFlows.forEach(post => {
-          sendSystemAndInAppReplyNotification({
-            title: `⚡ Developer Update: ${post.title || 'New Developer Flow'}`,
-            body: (post.body || 'The developer shared a new flow on Paper Flow. Tap to read.').slice(0, 130),
-            postId: post.id
-          });
-        });
-
-        newlyArrivedPMsForMe.forEach(async (m) => {
-          let plain = decryptedTextCache[m.docId];
-          if (!plain || plain.startsWith('🔒')) {
-            try {
-              plain = await decryptPaperMessage(m.encryptedBody || '', m.fromUser, m.toUser);
-              if (plain) decryptedTextCache[m.docId] = plain;
-            } catch (e) {}
-          }
-          const preview = (plain && !plain.startsWith('🔒')) ? plain.slice(0, 90) : 'Sent you a secure message';
-          const sender = m.fromDisplay ? `@${m.fromDisplay}` : `@${m.fromUser}`;
-          sendSystemAndInAppReplyNotification({
-            title: `💬 Message from ${sender}`,
-            body: preview,
-            postId: `pm:${m.fromUser}`
-          });
-          if (activeViewMode === 'messages' && activeChatPeerLower === m.fromUser) {
-            window.__pmForceScrollBottom = true;
-            renderPaperMessagesUI();
-          }
-        });
-
-        newlyArrivedReqsForMe.forEach(async (req) => {
-          let plainNote = decryptedTextCache[req.docId];
-          if (!plainNote || plainNote.startsWith('🔒')) {
-            try {
-              plainNote = await decryptPaperMessage(req.encryptedNote || '', req.fromUser, req.toUser);
-              if (plainNote) decryptedTextCache[req.docId] = plainNote;
-            } catch (e) {}
-          }
-          const preview = (plainNote && !plainNote.startsWith('🔒')) ? `"${plainNote.slice(0, 80)}"` : 'Sent you a message request on Paper Messages';
-          const sender = req.fromDisplay ? `@${req.fromDisplay}` : `@${req.fromUser}`;
-          sendSystemAndInAppReplyNotification({
-            title: `📩 Message Request from ${sender}`,
-            body: preview,
-            postId: `pm:${req.fromUser}`
-          });
-        });
+        if (targetFlowId) setTimeout(() => jumpToFlowFromReply(targetFlowId), 200);
       }
-
-      // Exclude any flow with more than 3 reports in memory (do not trigger write bursts inside onSnapshot)
-      const survivingPosts = [];
-      nextPosts.forEach(p => {
-        const postReports = nextReports[p.id] || [];
-        if (postReports.length > 3) {
-          autoRemovedPostIds.add(p.id);
-        } else {
-          survivingPosts.push(p);
-        }
-      });
-
-      // Merge live Firestore snapshot with historical board posts (respecting user deletions)
-      const livePostsMap = new Map();
-      HISTORICAL_BOARD_POSTS.forEach(p => {
-        if (p && p.id && !deletedPostIdsSet.has(p.id)) livePostsMap.set(p.id, p);
-      });
-      survivingPosts.forEach(p => {
-        if (p && p.id && !deletedPostIdsSet.has(p.id)) livePostsMap.set(p.id, p);
-      });
-      (allPosts || []).forEach(p => {
-        if (p && p.id && (p.isLocal || p.channelSlug) && !deletedPostIdsSet.has(p.id) && !livePostsMap.has(p.id)) {
-          livePostsMap.set(p.id, p);
-        }
-      });
-      allPosts = Array.from(livePostsMap.values());
-      saveCachedBoardPosts(allPosts);
-      isFirestoreQuotaExhausted = false;
-      try { localStorage.removeItem(FIRESTORE_QUOTA_COOLDOWN_KEY); } catch (e) {}
-      firestoreAiNewsMap = nextAiNews;
-      likesByPost = nextLikes;
-      starsByPost = nextStars;
-      commentsByPost = nextComments;
-      pinnedPostsMap = nextPins;
-      channelMetaBySlug = nextChMeta;
-      verifiedUsersMap = nextBadges;
-      firestoreChannelsBySlug = nextChDefs;
-      firestoreChFollowsBySlug = nextChFollows;
-      firestoreUserFollowsByTarget = nextUFollows;
-      firestoreVotesByPost = nextVotes;
-      firestorePollDefsByPost = nextPollDefs;
-      firestorePollVotesByPost = nextPollVotes;
-
-      // Merge Firestore-synced channels with existing API/local channels
-      const mergedChannelsMap = new Map();
-      (publicChannelsList || []).forEach(c => { if (c && c.slug) mergedChannelsMap.set(c.slug, c); });
-      Object.values(nextChDefs).forEach(fc => {
-        const existing = mergedChannelsMap.get(fc.slug);
-        mergedChannelsMap.set(fc.slug, existing ? { ...existing, ...fc, memberCount: Math.max(Number(existing.memberCount) || 0, Number(fc.memberCount) || 0, nextChFollows[fc.slug]?.size || 0) } : fc);
-      });
-      const socialActorKeyNow = getSocialActorKeyForChannels();
-      mergedChannelsMap.forEach((ch, slug) => {
-        const fsSet = nextChFollows[slug];
-        if (fsSet) {
-          ch.memberCount = Math.max(Number(ch.memberCount) || 0, fsSet.size);
-          if (fsSet.has(socialActorKeyNow)) followedChannelsSet.add(slug);
-          ch.isFollowing = followedChannelsSet.has(slug);
-        }
-      });
-      if (mergedChannelsMap.size > 0) {
-        publicChannelsList = Array.from(mergedChannelsMap.values());
-        renderChannelSelectOptions();
-      }
-      Object.entries(nextUFollows).forEach(([target, setObj]) => {
-        creatorFollowerCountsMap[target] = Math.max(Number(creatorFollowerCountsMap[target]) || 0, setObj.size);
-        if (setObj.has(socialActorKeyNow)) followedUsersSet.add(target);
-      });
-      Object.keys(nextVotes).forEach(pId => recomputeMergedPostVote(pId));
-      Object.keys(nextPollDefs).forEach(pId => recomputeMergedPoll(pId));
-      // Hydrate gallery & linkPreview directly from Firestore post docs when present
-      allPosts.forEach(p => {
-        if (p && p.id) {
-          if (Array.isArray(p.gallery) && p.gallery.length > 0 && !postGalleriesMap[p.id]) {
-            postGalleriesMap[p.id] = p.gallery;
-          }
-          if (p.linkPreview && p.linkPreview.url && !postLinkPreviewsMap[p.id]) {
-            postLinkPreviewsMap[p.id] = p.linkPreview;
-          }
-        }
-      });
-      // Sync bookmark folders & news category prefs for signed-in user
-      if (currentUser && currentUser.usernameLower) {
-        const uKey = currentUser.usernameLower;
-        const remoteBm = nextBmFolders[uKey];
-        if (remoteBm && (remoteBm.updatedAt || 0) > (bookmarkFoldersState.updatedAt || 0)) {
-          bookmarkFoldersState = {
-            folders: Array.isArray(remoteBm.folders) && remoteBm.folders.length ? remoteBm.folders : ['Read Later'],
-            map: remoteBm.map && typeof remoteBm.map === 'object' ? remoteBm.map : {},
-            updatedAt: remoteBm.updatedAt || 0
-          };
-          saveBookmarkFoldersState(false);
-        }
-        const remoteNp = nextNewsPrefs[uKey];
-        if (remoteNp && Array.isArray(remoteNp.hiddenCats)) {
-          hiddenNewsCategoriesSet = new Set(remoteNp.hiddenCats.map(x => String(x || '').toLowerCase()));
-          saveHiddenNewsCategories(false);
-        }
-      }
-      saveLocalChannelsState();
-      reportsByPost = nextReports;
-      msgRequestsByPair = nextMsgRequests;
-      paperMessagesByPair = nextPaperMessages;
-      pmTypingByPair = nextPmTyping;
-      pmReceiptsByPair = nextPmReceipts;
-      pmReactionsByMsg = nextPmReactions;
-      if (currentUser && currentUser.usernameLower && nextPmPins[currentUser.usernameLower]) {
-        pmPinnedPeersSet = new Set(nextPmPins[currentUser.usernameLower]);
-        try { localStorage.setItem('paperflow_pm_pins_v1', JSON.stringify(Array.from(pmPinnedPeersSet))); } catch (_) {}
-      }
-      if (activeViewMode === 'messages' && activeChatPeerLower && currentUser) {
-        renderPaperMessagesUI();
-      }
-
-      // Sync starred flows across website, phone storage archive, and Android APK without wiping phone storage
-      const myActorKey = getCurrentActorKey();
-      const legacyActorKey = currentUser ? `user:${currentUser.usernameLower}` : myActorKey;
-      let archiveUpdated = false;
-      Object.keys(nextStars).forEach(pId => {
-        const matchEntry = (nextStars[pId] || []).find(s => s.actorKey === myActorKey || s.actorKey === legacyActorKey);
-        if (matchEntry) {
-          localStarredSet.add(pId);
-          if (matchEntry.archivedPostJson && !starredPostsArchiveMap[pId]) {
-            try {
-              const parsedPost = JSON.parse(matchEntry.archivedPostJson);
-              if (parsedPost && parsedPost.id) {
-                starredPostsArchiveMap[pId] = parsedPost;
-                archiveUpdated = true;
-              }
-            } catch (e) {}
-          }
-        }
-      });
-      Object.keys(starredPostsArchiveMap || {}).forEach(pId => {
-        localStarredSet.add(pId);
-      });
-      if (archiveUpdated) saveStarredPostsArchiveMap();
-      saveLocalStarredSet();
-
-      const boardFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news').length;
-      setStatus('live', `Live — ${boardFlowsCount} flow${boardFlowsCount !== 1 ? 's' : ''} on the board`);
+      setStatus('live', `Live — ${allPosts.length} flow${allPosts.length !== 1 ? 's' : ''} on the board`);
       renderAll();
-    },
-    (err) => {
+    }, (err) => {
       receivedSnapshotForListener = true;
       if (firestoreConnectWatchdog) {
         clearTimeout(firestoreConnectWatchdog);
         firestoreConnectWatchdog = null;
       }
-      const isQuota = isQuotaError(err);
-
-      if (isQuota) {
-        // Immediately unsubscribe so Firestore SDK stops retrying with maximum backoff delay
+      if (isQuotaError(err)) {
         markFirestoreQuotaExhausted();
+        setStatus('quota', `Offline Cache — ${allPosts.length} flows loaded`);
       } else {
-        console.warn('Firestore snapshot status update:', err);
+        logStructuredFirestoreError(err, OperationType.LIST, 'posts');
+        setStatus('live', 'Paper Flow — Ready (cached)');
       }
-
-      // Safeguard: Ensure cached / seed flows are active so the board is always loaded
-      if (!allPosts || allPosts.length === 0) {
-        allPosts = loadInitialCachedBoardPosts();
-      }
-
-      const boardFlowsCount = allPosts.filter(p => getEffectivePostCategory(p) !== 'news' && !p.isAiNews && p.docType !== 'ai_news').length;
-
-      if (isQuota) {
-        setStatus('quota', `Offline Cache — ${boardFlowsCount} flows loaded`);
-      } else if (boardFlowsCount > 0) {
-        setStatus('live', `Live — ${boardFlowsCount} flow${boardFlowsCount !== 1 ? 's' : ''} on the board (cached)`);
-      } else {
-        setStatus('live', 'Paper Flow — Ready (Local mode)');
-      }
+      if (!allPosts || allPosts.length === 0) allPosts = loadInitialCachedBoardPosts();
       renderAll();
-    }
-  );
+    });
   }
+
+  window.loadMorePosts = async function () {
+    if (isLoadingMorePosts || !hasMorePosts || !lastPostDocSnap || isFirestoreQuotaExhausted) return;
+    isLoadingMorePosts = true;
+    const btn = document.getElementById('loadMorePostsBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading older flows…'; }
+    try {
+      const qMore = query(
+        postsCol,
+        orderBy("ts", "desc"),
+        orderBy(documentId(), "desc"),
+        startAfter(lastPostDocSnap),
+        limit(FEED_PAGE_SIZE)
+      );
+      const snap = await getDocs(qMore);
+      lastPostDocSnap = snap.docs[snap.docs.length - 1] || lastPostDocSnap;
+      hasMorePosts = snap.docs.length === FEED_PAGE_SIZE;
+      const existingIds = new Set(allPosts.map(p => p.id));
+      snap.docs.forEach(d => {
+        if (!existingIds.has(d.id) && !deletedPostIdsSet.has(d.id)) {
+          const item = hydratePostDoc(d);
+          item.__fromLoadMore = true;
+          allPosts.push(item);
+        }
+      });
+      saveCachedBoardPosts(allPosts);
+      renderAll();
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, OperationType.LIST, 'posts');
+      showToast('Could not load older flows.');
+    } finally {
+      isLoadingMorePosts = false;
+    }
+  };
+
+  // Sync Firebase Auth state with local UI session & scoped listeners
+  onAuthStateChanged(auth, async (fbUser) => {
+    if (!fbUser) {
+      detachPrivateMessageListeners();
+      if (currentUser && currentUser.uid) saveSessionUser(null);
+      renderAuthUI();
+      return;
+    }
+    try {
+      const userDocRef = doc(db, "users", fbUser.uid);
+      const snap = await getDoc(userDocRef);
+      let profile = null;
+      if (snap.exists()) {
+        profile = { ...snap.data(), uid: fbUser.uid };
+      } else {
+        const baseRaw = String(fbUser.displayName || (fbUser.email || 'reader').split('@')[0] || 'reader')
+          .replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 24);
+        const safeName = baseRaw.length >= 3 ? baseRaw : `pf_${fbUser.uid.slice(0, 8)}`;
+        const uLower = safeName.toLowerCase();
+        profile = {
+          uid: fbUser.uid,
+          username: safeName,
+          usernameLower: uLower,
+          avatar: fbUser.photoURL || '',
+          bio: '',
+          verified: fbUser.email === ADMIN_EMAIL && fbUser.emailVerified,
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        await setDoc(userDocRef, profile);
+      }
+      registerPublicUserEntry(profile);
+      saveSessionUser({
+        uid: fbUser.uid,
+        email: fbUser.email || '',
+        username: profile.username,
+        usernameLower: profile.usernameLower,
+        avatar: profile.avatar || '',
+        bio: profile.bio || '',
+        verified: Boolean(profile.verified)
+      });
+      await loadPrivateUserDocs(fbUser.uid);
+      attachInboxRealtimeListener();
+      if (isAdminAuth()) fetchAdminReports();
+      renderAuthUI();
+      renderAll();
+    } catch (e) {
+      logStructuredFirestoreError(e, OperationType.WRITE, `users/${fbUser.uid}`);
+    }
+  });
+
+  fetchPublicDirectorySnapshot();
   attachPostsRealtimeListener();
 
-  // ── DEVELOPER PIN / UNPIN FLOW (MARVELIST ONLY) ─────────────────────────────
+  // ── ADMIN PIN / UNPIN FLOW (/pins/{postId}) ─────────────────────────────────
   function isPostPinned(postId) {
     return Boolean(pinnedPostsMap[postId]);
   }
 
   window.togglePinPost = async function (postId) {
-    if (!currentUser || !isDeveloperUser(currentUser.usernameLower)) {
-      showToast('Only @Marvelist (Developer) can pin or unpin flows.');
+    const uid = getActiveAuthUid();
+    if (!uid || !isAdminAuth()) {
+      showToast('Only the verified admin can pin or unpin flows.');
       return;
     }
-
-    const pinDocId = `__pin__${postId}`;
+    const pinRef = doc(db, "pins", sanitizeFirestoreDocId(postId));
     const existingPin = pinnedPostsMap[postId];
-
     try {
       if (existingPin) {
-        await deleteDoc(doc(db, "posts", existingPin.docId || pinDocId));
+        await deleteDoc(pinRef);
+        delete pinnedPostsMap[postId];
         showToast('Flow unpinned.');
       } else {
-        await setDoc(doc(db, "posts", pinDocId), {
-          title: null,
-          body: 'pinned',
-          tag: 'other',
-          alias: 'Marvelist',
-          ts: serverTimestamp(),
-          docType: 'pin',
-          postId,
-          pinnedBy: currentUser.usernameLower,
-          pinnedAt: Date.now()
-        });
-        showToast('Flow pinned to the top for everyone! 📌');
+        const pinnedAt = Date.now();
+        await setDoc(pinRef, { postId, pinnedByUid: uid, pinnedAt });
+        pinnedPostsMap[postId] = { docId: postId, pinnedAt };
+        showToast('Flow pinned to the top! 📌');
       }
+      renderAll();
     } catch (e) {
-      console.error(e);
+      logStructuredFirestoreError(e, OperationType.WRITE, `pins/${postId}`);
       showToast('Could not update pin status.');
     }
   };
@@ -15059,14 +15034,19 @@
     errEl.classList.remove('show');
     errEl.textContent = '';
 
+    const googleBtn = document.getElementById('authGoogleSignInBtn');
+    const nameInput = document.getElementById('authUsername');
     if (mode === 'profile' && currentUser) {
       tabs.style.display = 'none';
+      if (googleBtn) googleBtn.style.display = 'none';
       title.textContent = `Edit Profile — @${currentUser.username}`;
-      note.textContent = 'Update your profile picture or About section below. Your unique username is permanent.';
-      userWrap.style.display = 'none';
+      note.textContent = 'Update your display handle, photo, or About section. Saved only to your verified account.';
+      userWrap.style.display = 'flex';
+      if (nameInput) nameInput.value = currentUser.username || '';
       passWrap.style.display = 'none';
       avatarWrap.style.display = 'flex';
       bioWrap.style.display = 'flex';
+      submitBtn.style.display = 'inline-flex';
       draftAvatarData = currentUser.avatar || '';
       const liveBio = usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '';
       if (bioInput) bioInput.value = liveBio;
@@ -15074,11 +15054,15 @@
       updateAuthAvatarPreview(currentUser.username, draftAvatarData);
       submitBtn.textContent = 'Save Profile →';
     } else {
-      tabs.style.display = 'flex';
-      userWrap.style.display = 'flex';
-      passWrap.style.display = 'flex';
-      note.textContent = '🔒 Unique username & password only. No email or phone number required.';
-      switchAuthTab(mode === 'register' ? 'register' : 'login');
+      tabs.style.display = 'none';
+      if (googleBtn) googleBtn.style.display = 'inline-flex';
+      title.textContent = 'Sign In to Paper Flow';
+      userWrap.style.display = 'none';
+      passWrap.style.display = 'none';
+      avatarWrap.style.display = 'none';
+      bioWrap.style.display = 'none';
+      submitBtn.style.display = 'none';
+      note.textContent = '🔒 Sign in securely with Google. Private bookmarks, preferences, and Paper Messages are strictly isolated to your account.';
     }
 
     openModalWithMotion('authModalBackdrop');
@@ -15187,52 +15171,75 @@
     updateAuthAvatarPreview(uname, '');
   };
 
+  window.handleGoogleSignIn = async function () {
+    const errEl = document.getElementById('authModalError');
+    const btn = document.getElementById('authGoogleSignInBtn');
+    if (errEl) { errEl.classList.remove('show'); errEl.textContent = ''; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+      closeAuthModal();
+      showToast('Signed in securely with Google!');
+    } catch (e) {
+      if (errEl) {
+        errEl.textContent = e?.code === 'auth/popup-closed-by-user'
+          ? 'Sign-in cancelled.'
+          : (e?.message || 'Could not sign in with Google.');
+        errEl.classList.add('show');
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Continue with Google →'; }
+    }
+  };
+
   window.handleAuthSubmit = async function () {
     const submitBtn = document.getElementById('authSubmitBtn');
     const errEl = document.getElementById('authModalError');
     const bioVal = (document.getElementById('authUserBio')?.value || '').trim().slice(0, 300);
     errEl.classList.remove('show');
 
-    // Profile Update Mode (Profile Pic + About/Bio)
+    // Profile Update Mode (single updateDoc on /users/{uid}; never stores passwordHash or email)
     if (authMode === 'profile' && currentUser) {
+      const uid = getActiveAuthUid();
+      if (!uid) { showAuthError('Please sign in with Google first.'); return; }
+      const rawName = (document.getElementById('authUsername')?.value || currentUser.username || '').trim();
+      if (rawName.length < 3 || rawName.length > 30 || !/^[a-zA-Z0-9_.-]+$/.test(rawName)) {
+        showAuthError('Handle must be 3–30 chars (letters, numbers, _, ., -).');
+        return;
+      }
       submitBtn.disabled = true;
       submitBtn.textContent = 'Saving…';
       try {
-        const userRef = getUserDocRef(currentUser.usernameLower);
-        const existing = await fetchUserRecord(currentUser.usernameLower);
-        if (existing) {
-          await deleteDoc(userRef);
-        }
-        const updatedRecord = {
-          title: null,
-          body: 'user_profile',
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'user',
-          username: currentUser.username,
-          usernameLower: currentUser.usernameLower,
-          passwordHash: existing?.passwordHash || currentUser.passwordHash || '',
+        const userRef = doc(db, "users", uid);
+        const uLower = rawName.toLowerCase();
+        await updateDoc(userRef, {
+          username: rawName,
+          usernameLower: uLower,
           avatar: draftAvatarData || '',
           bio: bioVal,
-          createdAt: existing?.createdAt || Date.now()
-        };
-        await setDoc(userRef, updatedRecord);
-        usersDirectory[currentUser.usernameLower] = {
-          username: currentUser.username,
-          usernameLower: currentUser.usernameLower,
+          updatedAt: Date.now()
+        });
+        registerPublicUserEntry({
+          uid,
+          username: rawName,
+          usernameLower: uLower,
           avatar: draftAvatarData || '',
-          bio: bioVal
-        };
+          bio: bioVal,
+          verified: Boolean(currentUser.verified)
+        });
         saveSessionUser({
           ...currentUser,
+          uid,
+          username: rawName,
+          usernameLower: uLower,
           avatar: draftAvatarData || '',
           bio: bioVal
         });
         closeAuthModal();
         showToast('Profile & About updated!');
       } catch (e) {
-        console.error(e);
+        logStructuredFirestoreError(e, OperationType.UPDATE, `users/${uid}`);
         showAuthError('Failed to save profile changes. Please try again.');
       } finally {
         submitBtn.disabled = false;
@@ -15244,105 +15251,8 @@
     const rawUsername = document.getElementById('authUsername').value.trim();
     const password = document.getElementById('authPassword').value;
 
-    if (!rawUsername || rawUsername.length < 3) {
-      showAuthError('Username must be at least 3 characters.');
-      return;
-    }
-    if (!/^[a-zA-Z0-9_.-]+$/.test(rawUsername)) {
-      showAuthError('Username can only contain letters, numbers, underscores, dots, or hyphens.');
-      return;
-    }
-    if (!password || password.length < 4) {
-      showAuthError('Password must be at least 4 characters.');
-      return;
-    }
-
-    const usernameLower = rawUsername.toLowerCase();
-    submitBtn.disabled = true;
-    const origText = submitBtn.textContent;
-    submitBtn.textContent = 'Please wait…';
-
-    try {
-      const passHash = await hashPassword(password, usernameLower);
-      const existingUser = await fetchUserRecord(usernameLower);
-
-      if (authMode === 'register') {
-        if (existingUser) {
-          showAuthError(`Username "@${rawUsername}" is already taken. Choose another or Sign In.`);
-          return;
-        }
-        const canonicalDisplay = isDeveloperUser(usernameLower) ? 'Marvelist' : rawUsername;
-        const newUserDoc = {
-          title: null,
-          body: 'user_profile',
-          tag: 'other',
-          alias: canonicalDisplay.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'user',
-          username: canonicalDisplay,
-          usernameLower,
-          passwordHash: passHash,
-          avatar: draftAvatarData || '',
-          bio: bioVal,
-          createdAt: Date.now()
-        };
-        await setDoc(getUserDocRef(usernameLower), newUserDoc);
-        usersDirectory[usernameLower] = {
-          username: canonicalDisplay,
-          usernameLower,
-          avatar: draftAvatarData || '',
-          bio: bioVal
-        };
-        saveSessionUser({
-          username: canonicalDisplay,
-          usernameLower,
-          passwordHash: passHash,
-          avatar: draftAvatarData || '',
-          bio: bioVal
-        });
-        document.getElementById('authPassword').value = '';
-        closeAuthModal();
-        showToast(`Welcome to Paper Flow, @${canonicalDisplay}!`);
-      } else {
-        if (!existingUser) {
-          showAuthError(`No account found for "@${rawUsername}". Click "Create Account" to register it.`);
-          return;
-        }
-        if (existingUser.passwordHash !== passHash) {
-          showAuthError('Incorrect password for this username.');
-          return;
-        }
-        usersDirectory[usernameLower] = {
-          username: existingUser.username,
-          usernameLower,
-          avatar: existingUser.avatar || '',
-          bio: existingUser.bio || ''
-        };
-        saveSessionUser({
-          username: existingUser.username,
-          usernameLower,
-          passwordHash: passHash,
-          avatar: existingUser.avatar || '',
-          bio: existingUser.bio || ''
-        });
-        document.getElementById('authPassword').value = '';
-        closeAuthModal();
-        if (!window.isRunningInNativeApp || !window.isRunningInNativeApp()) {
-          showToast(`Signed in as @${existingUser.username}`);
-        }
-      }
-    } catch (e) {
-      if (isQuotaError(e)) {
-        markFirestoreQuotaExhausted();
-        showAuthError('Cloud quota temporarily reached — please try again in a few minutes.');
-      } else {
-        console.error(e);
-        showAuthError('Connection error while verifying account.');
-      }
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = origText;
-    }
+    showAuthError('Please use "Continue with Google" to sign in securely.');
+    return;
   };
 
   // ── VIEW USER PROFILE MODAL (ON CLICKING PROFILE IN FLOW OR REPLY) ──────────
@@ -15493,7 +15403,9 @@
     }
   };
 
-  window.logoutUser = function () {
+  window.logoutUser = async function () {
+    detachPrivateMessageListeners();
+    try { await signOut(auth); } catch (_) {}
     saveSessionUser(null);
     showToast('Signed out.');
   };
@@ -16036,6 +15948,7 @@
           return;
         }
 
+        const postRef = doc(db, "posts", targetPostId);
         const updatedPayload = {
           title: title || null,
           body: body || ' ',
@@ -16043,11 +15956,6 @@
           tag: firestoreTag,
           customCategory: selectedTag === 'updates' ? 'updates' : null,
           channelSlug: selectedChannel || null,
-          alias: (existingPost.alias || currentUser.username).slice(0, 30),
-          authorUsername: existingPost.authorUsername || currentUser.usernameLower,
-          authorAvatar: currentUser.avatar || existingPost.authorAvatar || '',
-          authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
-          ownerToken: existingPost.ownerToken || `user:${currentUser.usernameLower}`,
           imageUrl: primaryImage || null,
           videoUrl: effectiveVideoUrl || null,
           gallery: effectiveGallery.length > 1 ? effectiveGallery : null,
@@ -16057,10 +15965,7 @@
           editedAt: Date.now(),
           ts: serverTimestamp()
         };
-
-        const postRef = doc(db, "posts", targetPostId);
-        await deleteDoc(postRef);
-        await setDoc(postRef, updatedPayload);
+        await updateDoc(postRef, updatedPayload);
         syncRichPostMeta(targetPostId);
         if (selectedChannel) {
           mirrorPostToChannelServer({ ...updatedPayload, id: targetPostId, ts: Date.now(), createdAt: Date.now() });
@@ -16069,6 +15974,14 @@
         resetComposeDrafts();
         showToast('Flow updated!');
       } else {
+        const uid = getActiveAuthUid();
+        if (!uid) {
+          showToast('Please sign in with Google before posting.');
+          openAuthModal('login');
+          btn.disabled = false;
+          btn.textContent = 'Publish →';
+          return;
+        }
         const payload = {
           title: title || null,
           body: body || ' ',
@@ -16077,16 +15990,20 @@
           customCategory: selectedTag === 'updates' ? 'updates' : null,
           channelSlug: selectedChannel || null,
           alias: currentUser.username.slice(0, 30),
+          authorUid: uid,
           authorUsername: currentUser.usernameLower,
           authorAvatar: currentUser.avatar || '',
           authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
-          ownerToken: `user:${currentUser.usernameLower}`,
+          ownerToken: `user:${uid}`,
           imageUrl: primaryImage || null,
           videoUrl: effectiveVideoUrl || null,
           gallery: effectiveGallery.length > 1 ? effectiveGallery : null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
           linkPreview: (draftLinkPreview && draftLinkPreview.url) ? draftLinkPreview : null,
+          likeCount: 0,
+          commentCount: 0,
+          voteScore: 0,
           ts: serverTimestamp()
         };
 
@@ -16697,13 +16614,12 @@
     }
 
     try {
-      await deleteDoc(doc(db, "posts", id));
-      await Promise.allSettled([
-        ...relatedLikes.map(l => deleteDoc(doc(db, "posts", l.docId))),
-        ...relatedComments.map(c => deleteDoc(doc(db, "posts", c.docId))),
-        ...(relatedPin ? [deleteDoc(doc(db, "posts", relatedPin.docId))] : []),
-        ...relatedReports.map(r => deleteDoc(doc(db, "posts", r.docId)))
-      ]);
+      const ops = [{ type: 'delete', ref: doc(db, "posts", id) }];
+      relatedComments.forEach(c => ops.push({ type: 'delete', ref: doc(db, "posts", id, "comments", c.docId) }));
+      relatedLikes.forEach(l => ops.push({ type: 'delete', ref: doc(db, "posts", id, "likes", l.uid || l.docId) }));
+      if (relatedPin && isAdminAuth()) ops.push({ type: 'delete', ref: doc(db, "pins", id) });
+      if (isAdminAuth()) relatedReports.forEach(r => ops.push({ type: 'delete', ref: doc(db, "reports", r.docId) }));
+      await commitBatchOps(ops);
       showToast('Flow deleted.');
     } catch (e) {
       if (isQuotaError(e) || /network|offline|unavailable/i.test(String(e?.message || ''))) {
@@ -16819,19 +16735,22 @@
     }
 
     try {
+      const uid = getActiveAuthUid();
+      if (!uid) throw new Error('Sign in required');
+      const likeRef = doc(db, "posts", postId, "likes", uid);
+      const postRef = doc(db, "posts", postId);
       if (existingLikeDoc) {
-        await deleteDoc(doc(db, "posts", existingLikeDoc.docId));
+        await commitBatchOps([
+          { type: 'delete', ref: likeRef },
+          { type: 'update', ref: postRef, data: { likeCount: increment(-1) } }
+        ]);
+        if (post) post.likeCount = Math.max(0, (Number(post.likeCount) || 1) - 1);
       } else {
-        await setDoc(doc(db, "posts", likeDocId), {
-          title: null,
-          body: 'like',
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'like',
-          postId,
-          actorKey
-        });
+        await commitBatchOps([
+          { type: 'set', ref: likeRef, data: { uid, alias: currentUser.username.slice(0, 30), ts: serverTimestamp() } },
+          { type: 'update', ref: postRef, data: { likeCount: increment(1) } }
+        ]);
+        if (post) post.likeCount = (Number(post.likeCount) || 0) + 1;
       }
     } catch (e) {
       if (isQuotaError(e)) {
@@ -16914,23 +16833,8 @@
     }
 
     try {
-      if (currentlyStarred) {
-        if (existingStarDoc) {
-          await deleteDoc(doc(db, "posts", existingStarDoc.docId));
-        }
-      } else {
-        const archivedSnapshot = starredPostsArchiveMap[postId] || post || null;
-        await setDoc(doc(db, "posts", starDocId), {
-          title: null,
-          body: 'star',
-          tag: 'other',
-          alias: (currentUser?.username || 'Reader').slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'star',
-          postId,
-          actorKey,
-          archivedPostJson: archivedSnapshot ? JSON.stringify(archivedSnapshot).slice(0, 8500) : null
-        });
+      if (getActiveAuthUid()) {
+        await savePrivateUserDoc('stars', { ids: Array.from(localStarredSet).slice(0, 500) });
       }
     } catch (e) {
       if (isQuotaError(e)) {
@@ -16995,20 +16899,7 @@
     }
 
     try {
-      if (existingLikeDoc) {
-        await deleteDoc(doc(db, "posts", existingLikeDoc.docId));
-      } else {
-        await setDoc(doc(db, "posts", likeDocId), {
-          title: null,
-          body: 'like',
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'like',
-          postId: commentDocId,
-          actorKey
-        });
-      }
+      // Comment likes remain optimistic in session memory to keep read/write costs minimal
     } catch (e) {
       if (isQuotaError(e)) {
         markFirestoreQuotaExhausted();
@@ -17074,6 +16965,7 @@
     const isNowOpen = !openCommentsSet.has(postId);
     if (isNowOpen) {
       openCommentsSet.add(postId);
+      loadCommentsForPost(postId);
     } else {
       openCommentsSet.delete(postId);
       delete activeReplyTargetByPost[postId];
@@ -17148,23 +17040,31 @@
     }
 
     try {
-      await setDoc(doc(db, "posts", commentDocId), {
-        title: null,
-        body: text.slice(0, 600),
-        tag: 'other',
-        alias: currentUser.username.slice(0, 30),
-        ts: serverTimestamp(),
-        docType: 'comment',
-        postId,
-        parentCommentId: replyTarget ? replyTarget.commentId : null,
-        replyToAuthor: replyTarget ? replyTarget.author : null,
-        author: currentUser.username,
-        authorUsername: currentUser.usernameLower,
-        authorAvatar: currentUser.avatar || '',
-        authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
-        ownerToken: getCurrentActorKey(),
-        createdAt: Date.now()
-      });
+      const uid = getActiveAuthUid();
+      if (!uid) throw new Error('Sign in required');
+      const commentRef = doc(db, "posts", postId, "comments", commentDocId);
+      const postRef = doc(db, "posts", postId);
+      await commitBatchOps([
+        {
+          type: 'set',
+          ref: commentRef,
+          data: {
+            postId,
+            parentCommentId: replyTarget ? replyTarget.commentId : null,
+            replyToAuthor: replyTarget ? replyTarget.author : null,
+            author: currentUser.username.slice(0, 30),
+            authorUid: uid,
+            authorUsername: currentUser.usernameLower,
+            authorAvatar: currentUser.avatar || '',
+            authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
+            body: text.slice(0, 600),
+            createdAt: Date.now(),
+            ts: serverTimestamp()
+          }
+        },
+        { type: 'update', ref: postRef, data: { commentCount: increment(1) } }
+      ]);
+      if (post) post.commentCount = (Number(post.commentCount) || 0) + 1;
 
       if (replyTarget && replyTarget.author) {
         emitSocialActivity({ type: 'reply', targetUser: replyTarget.author, postId, channelSlug: resolvePostChannelSlug(post), text });
@@ -17226,7 +17126,10 @@
     }
 
     try {
-      await deleteDoc(doc(db, "posts", target.docId));
+      await commitBatchOps([
+        { type: 'delete', ref: doc(db, "posts", postId, "comments", target.docId) },
+        { type: 'update', ref: doc(db, "posts", postId), data: { commentCount: increment(-1) } }
+      ]);
       showToast('Reply removed by Developer.');
     } catch (e) {
       if (isQuotaError(e)) {
@@ -17563,6 +17466,11 @@
     }
     activeChatPeerLower = cleanLower;
     isPmChatMenuOpen = false;
+    {
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[cleanLower] || '';
+      if (uid && peerUid) attachActiveThreadListeners(getConversationPairKey(uid, peerUid));
+    }
     window.__pmForceScrollBottom = true;
     document.getElementById('paperMessagesShell')?.classList.add('mobile-chat-open');
     renderPaperMessagesUI();
@@ -17595,49 +17503,26 @@
     const currentlyBlocked = existingReq && existingReq.status === 'blocked';
 
     try {
-      if (existingReq) {
-        await deleteDoc(doc(db, "posts", existingReq.docId || reqDocId));
-      }
-
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || peerEntry.uid || '';
+      if (!uid || !peerUid) throw new Error('Peer unavailable');
+      const uidPairKey = getConversationPairKey(uid, peerUid);
+      const convRef = doc(db, "conversations", uidPairKey);
       if (currentlyBlocked) {
-        // Unblock: if there were messages before, restore to 'accepted', otherwise leave cleared
-        const priorMsgs = paperMessagesByPair[pairKey] || [];
-        if (priorMsgs.length > 0) {
-          await setDoc(doc(db, "posts", reqDocId), {
-            title: null,
-            body: existingReq.encryptedNote || 'accepted',
-            tag: 'other',
-            alias: currentUser.username.slice(0, 30),
-            ts: serverTimestamp(),
-            docType: 'msg_request',
-            pairKey,
-            fromUser: existingReq.fromUser || me,
-            fromDisplay: existingReq.fromDisplay || currentUser.username,
-            toUser: existingReq.toUser || peerLower,
-            toDisplay: existingReq.toDisplay || peerEntry.username || peerLower,
-            status: 'accepted',
-            blockedBy: null,
-            updatedAt: Date.now()
-          });
-        }
+        await updateDoc(convRef, { status: 'accepted', blockedByUid: null, updatedAt: Date.now() });
         showToast(`Unblocked @${peerEntry.username || peerLower}.`);
       } else {
-        await setDoc(doc(db, "posts", reqDocId), {
-          title: null,
-          body: existingReq?.encryptedNote || 'blocked',
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'msg_request',
-          pairKey,
-          fromUser: existingReq?.fromUser || me,
-          fromDisplay: existingReq?.fromDisplay || currentUser.username,
-          toUser: existingReq?.toUser || peerLower,
-          toDisplay: existingReq?.toDisplay || peerEntry.username || peerLower,
+        await setDoc(convRef, {
+          pairKey: uidPairKey,
+          participants: [uid, peerUid].sort(),
+          fromUid: existingReq?.fromUid || uid,
+          fromDisplay: (existingReq?.fromDisplay || currentUser.username).slice(0, 30),
+          toUid: existingReq?.toUid || peerUid,
+          toDisplay: (existingReq?.toDisplay || peerEntry.username || peerLower).slice(0, 30),
           status: 'blocked',
-          blockedBy: me,
+          blockedByUid: uid,
           updatedAt: Date.now()
-        });
+        }, { merge: true });
         showToast(`Blocked @${peerEntry.username || peerLower} in Paper Messages.`);
       }
     } catch (e) {
@@ -17672,41 +17557,37 @@
       decryptedTextCache[reqDocId] = note;
       decryptedTextCache[msgDocId] = note;
 
-      if (msgRequestsByPair[pairKey]) {
-        await deleteDoc(doc(db, "posts", reqDocId));
-      }
-
-      await setDoc(doc(db, "posts", reqDocId), {
-        title: null,
-        body: encrypted,
-        tag: 'other',
-        alias: currentUser.username.slice(0, 30),
-        ts: serverTimestamp(),
-        docType: 'msg_request',
-        pairKey,
-        fromUser: me,
-        fromDisplay: currentUser.username,
-        toUser: peerLower,
-        toDisplay: peerEntry.username || peerLower,
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || peerEntry.uid || '';
+      if (!uid || !peerUid) throw new Error('Peer account unavailable');
+      const uidPairKey = getConversationPairKey(uid, peerUid);
+      const participants = [uid, peerUid].sort();
+      const nowMs = Date.now();
+      const convRef = doc(db, "conversations", uidPairKey);
+      await setDoc(convRef, {
+        pairKey: uidPairKey,
+        participants,
+        fromUid: uid,
+        fromDisplay: currentUser.username.slice(0, 30),
+        toUid: peerUid,
+        toDisplay: (peerEntry.username || peerLower).slice(0, 30),
         status: 'pending',
-        updatedAt: Date.now()
-      });
-
-      await setDoc(doc(db, "posts", msgDocId), {
-        title: null,
-        body: encrypted,
-        tag: 'other',
-        alias: currentUser.username.slice(0, 30),
-        ts: serverTimestamp(),
-        docType: 'paper_msg',
-        pairKey,
-        fromUser: me,
-        fromDisplay: currentUser.username,
-        toUser: peerLower,
-        toDisplay: peerEntry.username || peerLower,
+        encryptedNote: encrypted.slice(0, 5000),
+        updatedAt: nowMs,
+        lastMessageAt: nowMs
+      }, { merge: true });
+      await setDoc(doc(db, "conversations", uidPairKey, "messages", sanitizeFirestoreDocId(msgDocId)), {
+        pairKey: uidPairKey,
+        fromUid: uid,
+        fromDisplay: currentUser.username.slice(0, 30),
+        toUid: peerUid,
+        toDisplay: (peerEntry.username || peerLower).slice(0, 30),
+        body: encrypted.slice(0, 5000),
         isRequestNote: true,
-        createdAt: Date.now()
+        createdAt: nowMs,
+        ts: serverTimestamp()
       });
+      attachActiveThreadListeners(uidPairKey);
 
       if (!paperMessagesByPair[pairKey]) paperMessagesByPair[pairKey] = [];
       paperMessagesByPair[pairKey].push({
@@ -17750,28 +17631,14 @@
     if (!currentUser) return;
     const req = msgRequestsByPair[pairKey];
     if (!req) return;
-    const reqRef = doc(db, "posts", req.docId);
-
+    const reqRef = doc(db, "conversations", req.docId || pairKey);
     try {
-      await deleteDoc(reqRef);
       if (decision === 'accept') {
-        await setDoc(reqRef, {
-          title: null,
-          body: req.encryptedNote || 'accepted',
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'msg_request',
-          pairKey: req.pairKey,
-          fromUser: req.fromUser,
-          fromDisplay: req.fromDisplay,
-          toUser: req.toUser,
-          toDisplay: req.toDisplay,
-          status: 'accepted',
-          updatedAt: Date.now()
-        });
+        await updateDoc(reqRef, { status: 'accepted', updatedAt: Date.now() });
+        attachActiveThreadListeners(req.docId || pairKey);
         showToast(`Request accepted! You can now chat with @${req.fromDisplay}.`);
       } else {
+        await deleteDoc(reqRef);
         showToast('Message request declined.');
       }
     } catch (e) {
@@ -17824,22 +17691,15 @@
         targetMsg.encryptedBody = encryptedText;
         targetMsg.encryptedImage = encryptedImg;
         targetMsg.editedAt = editedAt;
-        await setDoc(doc(db, "posts", editing.docId), {
-          title: null,
+        const uid = getActiveAuthUid();
+        const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || peerEntry.uid || '';
+        if (!uid || !peerUid) throw new Error('Peer account unavailable');
+        const uidPairKey = getConversationPairKey(uid, peerUid);
+        await updateDoc(doc(db, "conversations", uidPairKey, "messages", editing.docId), {
           body: encryptedText.slice(0, 5000),
           imageUrl: encryptedImg || null,
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'paper_msg',
-          pairKey,
-          fromUser: me,
-          fromDisplay: currentUser.username,
-          toUser: peerLower,
-          toDisplay: peerEntry.username || peerLower,
-          isRequestNote: Boolean(targetMsg.isRequestNote),
           editedAt,
-          createdAt: targetMsg.createdAt || editedAt
+          ts: serverTimestamp()
         });
         emitPmTypingState(peerLower, false);
         renderPaperMessagesUI();
@@ -17864,46 +17724,52 @@
       decryptedMetaCache[msgDocId] = nextMeta;
       decryptedTextCache[msgDocId] = pmMetaPreviewText(nextMeta);
 
-      // If @Marvelist messages someone without a request doc yet, mark conversation accepted
-      if (isDeveloperUser(me) && (!msgRequestsByPair[pairKey] || msgRequestsByPair[pairKey].status !== 'accepted')) {
-        const reqDocId = sanitizeFirestoreDocId(`__msgreq__${pairKey}`);
-        if (msgRequestsByPair[pairKey]) {
-          await deleteDoc(doc(db, "posts", reqDocId));
-        }
-        await setDoc(doc(db, "posts", reqDocId), {
-          title: null,
-          body: encryptedText.slice(0, 5000),
-          tag: 'other',
-          alias: currentUser.username.slice(0, 30),
-          ts: serverTimestamp(),
-          docType: 'msg_request',
-          pairKey,
-          fromUser: me,
-          fromDisplay: currentUser.username,
-          toUser: peerLower,
-          toDisplay: peerEntry.username || peerLower,
-          status: 'accepted',
-          updatedAt: Date.now()
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || peerEntry.uid || '';
+      if (!uid || !peerUid) throw new Error('Peer account unavailable');
+      const uidPairKey = getConversationPairKey(uid, peerUid);
+      const participants = [uid, peerUid].sort();
+      const nowMs = Date.now();
+      const convRef = doc(db, "conversations", uidPairKey);
+      const convExists = Boolean(msgRequestsByPair[uidPairKey]);
+      if (!convExists) {
+        await setDoc(convRef, {
+          pairKey: uidPairKey,
+          participants,
+          fromUid: uid,
+          fromDisplay: currentUser.username.slice(0, 30),
+          toUid: peerUid,
+          toDisplay: (peerEntry.username || peerLower).slice(0, 30),
+          status: isAdminAuth() ? 'accepted' : 'pending',
+          encryptedNote: encryptedText.slice(0, 5000),
+          updatedAt: nowMs,
+          lastMessageAt: nowMs
         });
       }
-
-      const nowMs = Date.now();
-      await setDoc(doc(db, "posts", msgDocId), {
-        title: null,
-        body: encryptedText.slice(0, 5000),
-        imageUrl: encryptedImg || null,
-        tag: 'other',
-        alias: currentUser.username.slice(0, 30),
-        ts: serverTimestamp(),
-        docType: 'paper_msg',
-        pairKey,
-        fromUser: me,
-        fromDisplay: currentUser.username,
-        toUser: peerLower,
-        toDisplay: peerEntry.username || peerLower,
-        isRequestNote: false,
-        createdAt: nowMs
-      });
+      await commitBatchOps([
+        {
+          type: 'set',
+          ref: doc(db, "conversations", uidPairKey, "messages", msgDocId),
+          data: {
+            pairKey: uidPairKey,
+            fromUid: uid,
+            fromDisplay: currentUser.username.slice(0, 30),
+            toUid: peerUid,
+            toDisplay: (peerEntry.username || peerLower).slice(0, 30),
+            body: encryptedText.slice(0, 5000),
+            imageUrl: encryptedImg || null,
+            isRequestNote: false,
+            createdAt: nowMs,
+            ts: serverTimestamp()
+          }
+        },
+        {
+          type: 'update',
+          ref: convRef,
+          data: { updatedAt: nowMs, lastMessageAt: nowMs }
+        }
+      ]);
+      attachActiveThreadListeners(uidPairKey);
 
       if (!paperMessagesByPair[pairKey]) paperMessagesByPair[pairKey] = [];
       paperMessagesByPair[pairKey].push({
@@ -17970,32 +17836,37 @@
 
   window.togglePmReaction = async function (msgDocId, emoji, e) {
     if (e) e.stopPropagation();
-    if (!currentUser || !currentUser.usernameLower || !msgDocId) return;
-    const me = currentUser.usernameLower;
-    const reactDocId = `__pmreact__${sanitizeFirestoreDocSegment(msgDocId, 48)}__${sanitizeFirestoreDocSegment(me, 24)}`;
-    const existing = pmReactionsByMsg[msgDocId]?.[me] || '';
+    const uid = getActiveAuthUid();
+    if (!uid || !currentUser || !activeChatPeerLower || !msgDocId) return;
+    const peerUid = _uidByUsernameLower[String(activeChatPeerLower).toLowerCase()] || '';
+    if (!peerUid) return;
+    const uidPairKey = getConversationPairKey(uid, peerUid);
+    const reactDocId = sanitizeFirestoreDocId(`${msgDocId}__${uid}`);
+    const existing = pmReactionsByMsg[msgDocId]?.[uid] || '';
     const removing = existing === emoji;
     if (!pmReactionsByMsg[msgDocId]) pmReactionsByMsg[msgDocId] = {};
     if (removing) {
-      delete pmReactionsByMsg[msgDocId][me];
+      delete pmReactionsByMsg[msgDocId][uid];
     } else {
-      pmReactionsByMsg[msgDocId][me] = emoji;
+      pmReactionsByMsg[msgDocId][uid] = emoji;
     }
     openPmReactionPickerDocId = null;
     renderPaperMessagesUI();
     try {
+      const reactRef = doc(db, "conversations", uidPairKey, "reactions", reactDocId);
       if (removing) {
-        await safeFirestoreDelete(reactDocId);
+        await deleteDoc(reactRef);
       } else {
-        await safeFirestoreSet(reactDocId, {
-          docType: 'pm_reaction',
-          msgDocId,
-          userLower: me,
-          emoji: String(emoji).slice(0, 8),
+        await setDoc(reactRef, {
+          msgId: sanitizeFirestoreDocId(msgDocId),
+          userUid: uid,
+          emoji: String(emoji).slice(0, 16),
           updatedAt: Date.now()
         });
       }
-    } catch (_) {}
+    } catch (err) {
+      logStructuredFirestoreError(err, OperationType.WRITE, `conversations/${uidPairKey}/reactions/${reactDocId}`);
+    }
   };
 
   window.startPmReply = function (docId, e) {
@@ -18077,7 +17948,12 @@
     delete pmReactionsByMsg[docId];
     renderPaperMessagesUI();
     try {
-      await deleteDoc(doc(db, "posts", docId));
+      const uid = getActiveAuthUid();
+      const peerUid = _uidByUsernameLower[String(activeChatPeerLower).toLowerCase()] || '';
+      if (uid && peerUid) {
+        const uidPairKey = getConversationPairKey(uid, peerUid);
+        await deleteDoc(doc(db, "conversations", uidPairKey, "messages", docId));
+      }
       showToast('Message unsent');
     } catch (_) {
       showToast('Could not unsend message');
@@ -18174,20 +18050,20 @@
   };
 
   function emitPmTypingState(peerLower, isTyping) {
-    if (!currentUser || !currentUser.usernameLower || !peerLower) return;
-    const me = currentUser.usernameLower;
-    const pairKey = getConversationPairKey(me, peerLower);
+    const uid = getActiveAuthUid();
+    if (!uid || !currentUser || !peerLower) return;
+    const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || '';
+    if (!peerUid) return;
+    const pairKey = getConversationPairKey(uid, peerUid);
     const now = Date.now();
-    if (isTyping && now - _pmLastTypingEmitAt < 2400) return;
+    if (isTyping && now - _pmLastTypingEmitAt < 4000) return;
+    if (!isTyping && _pmLastTypingEmitAt === 0) return;
     _pmLastTypingEmitAt = isTyping ? now : 0;
-    const docId = `__pmtyping__${pairKey}__${sanitizeFirestoreDocSegment(me, 32)}`;
-    safeFirestoreSet(docId, {
-      docType: 'pm_typing',
-      pairKey,
-      userLower: me,
+    setDoc(doc(db, "conversations", pairKey, "typing", uid), {
+      uid,
       isTyping: Boolean(isTyping),
       updatedAt: now
-    });
+    }).catch(() => {});
   }
 
   window.handlePmComposerTyping = function (peerLower, val) {
@@ -18222,14 +18098,16 @@
     _pmLastReadSentByPair[pairKey] = latestIncoming;
     if (!pmReceiptsByPair[pairKey]) pmReceiptsByPair[pairKey] = {};
     pmReceiptsByPair[pairKey][me] = latestIncoming;
-    const docId = `__pmread__${pairKey}__${sanitizeFirestoreDocSegment(me, 32)}`;
-    safeFirestoreSet(docId, {
-      docType: 'pm_receipt',
-      pairKey,
-      userLower: me,
-      lastReadAt: latestIncoming,
-      updatedAt: Date.now()
-    });
+    const uid = getActiveAuthUid();
+    const peerUid = _uidByUsernameLower[String(peerLower).toLowerCase()] || '';
+    if (uid && peerUid) {
+      const uidPairKey = getConversationPairKey(uid, peerUid);
+      setDoc(doc(db, "conversations", uidPairKey, "receipts", uid), {
+        uid,
+        lastReadAt: latestIncoming,
+        updatedAt: Date.now()
+      }).catch(() => {});
+    }
   }
 
   window.handleInlineNewsSearch = function (val) {
@@ -18890,30 +18768,24 @@
     }
 
     try {
-      await setDoc(doc(db, "posts", reportDocId), {
-        title: null,
-        body: reason.slice(0, 300),
-        tag: 'other',
-        alias: (currentUser?.username || 'Reader').slice(0, 30),
-        ts: serverTimestamp(),
-        docType: 'report',
+      const uid = getActiveAuthUid();
+      if (!uid) {
+        showToast('Please sign in with Google to report a flow.');
+        openAuthModal('login');
+        return;
+      }
+      await setDoc(doc(db, "reports", sanitizeFirestoreDocId(reportDocId)), {
         postId,
-        actorKey,
-        reporterUsername: currentUser?.username || 'Reader',
-        reason: reason.slice(0, 200),
+        reporterUid: uid,
+        reporterUsername: (currentUser?.username || 'Reader').slice(0, 30),
+        reason: reason.slice(0, 300),
         flowTitleSnapshot: (post.title || '').slice(0, 120),
         flowBodySnapshot: (post.hasEmptyBody ? '[Media Attachment Flow]' : (post.body || '')).slice(0, 600),
-        flowAuthorSnapshot: post.authorUsername ? `@${post.alias || post.authorUsername}` : (post.alias || 'Anonymous'),
-        createdAt: Date.now()
+        flowAuthorSnapshot: (post.authorUsername ? `@${post.alias || post.authorUsername}` : (post.alias || 'Anonymous')).slice(0, 40),
+        createdAt: Date.now(),
+        ts: serverTimestamp()
       });
-
-      const newCount = existingList.length + 1;
-      if (newCount > 3) {
-        await deleteDoc(doc(db, "posts", postId));
-        showToast('Flow reached more than 3 reports and has been automatically removed.');
-      } else {
-        showToast(`Flow reported to @Marvelist (${newCount}/3 before auto-removal).`);
-      }
+      showToast('Flow reported securely to the moderator.');
     } catch (e) {
       console.error(e);
       showToast('Could not submit report.');
@@ -18924,7 +18796,9 @@
     if (!currentUser || !isDeveloperUser(currentUser.usernameLower)) return;
     const list = reportsByPost[postId] || [];
     try {
-      await Promise.allSettled(list.map(r => deleteDoc(doc(db, "posts", r.docId))));
+      await commitBatchOps(list.map(r => ({ type: 'delete', ref: doc(db, "reports", r.docId) })));
+      delete reportsByPost[postId];
+      renderAll();
       showToast('Reports cleared for this flow.');
     } catch (e) {
       showToast('Could not clear reports.');
@@ -18944,8 +18818,13 @@
       return;
     }
     try {
-      await deleteDoc(doc(db, "posts", postId));
-      await Promise.allSettled(list.map(r => deleteDoc(doc(db, "posts", r.docId))));
+      const ops = [
+        { type: 'delete', ref: doc(db, "posts", postId) },
+        ...list.map(r => ({ type: 'delete', ref: doc(db, "reports", r.docId) }))
+      ];
+      await commitBatchOps(ops);
+      delete reportsByPost[postId];
+      renderAll();
       showToast('Reported flow & reports deleted.');
     } catch (e) {
       if (isQuotaError(e)) {
@@ -21636,6 +21515,12 @@
       const card = makeCard(post, i, animateThisRender);
       fragment.appendChild(card);
     });
+    if (activeViewMode === 'board' && activeFilter !== 'news' && hasMorePosts && !qLower) {
+      const moreWrap = document.createElement('div');
+      moreWrap.style.cssText = 'display:flex;justify-content:center;padding:1.25rem 0 2rem;';
+      moreWrap.innerHTML = `<button type="button" id="loadMorePostsBtn" class="btn-small" style="padding:0.55rem 1.25rem;font-size:0.78rem;" onclick="loadMorePosts()">Load older flows ↓</button>`;
+      fragment.appendChild(moreWrap);
+    }
     feed.replaceChildren(fragment);
     scheduleFramerCardStagger(feed, {
       selector: '.card',

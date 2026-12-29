@@ -8,5 +8,9 @@
     "start": "chmod +x ./bin/paperflow-server && ./bin/paperflow-server",
     "build": "chmod +x ./bin/paperflow-server && ./bin/paperflow-server --check && ./bin/paperflow-server --emit-shell > index.html && test -f ./wasm/paperflow_web.wasm && test -f ./public/wasm/paperflow_web.wasm",
     "lint": "chmod +x ./bin/paperflow-server && ./bin/paperflow-server --check && test -s index.html && ./bin/paperflow-server --emit-js > /tmp/pf_lint.mjs && node --check /tmp/pf_lint.mjs && rm -f /tmp/pf_lint.mjs"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.17.0"
   }
 }

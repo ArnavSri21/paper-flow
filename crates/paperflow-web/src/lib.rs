@@ -67,6 +67,8 @@ fn dispatch(op: &str, arg: &str) -> String {
         "normalize_url" => normalize_url(arg),
         "hostname" => format_hostname(arg),
         "rich_text" => format_rich_text_with_mentions(arg),
+        "rich_markdown" => format_rich_markdown(arg),
+        "extract_hashtags" => extract_hashtags_json(arg),
         "freshness" => freshness_json(arg),
         "clean_news" => clean_robotic_news_body(arg),
         "poll_html" => poll_card_inner_html(arg),
@@ -78,7 +80,7 @@ fn dispatch(op: &str, arg: &str) -> String {
         "msg_bubble_html" => msg_bubble_html(arg),
         "typing_bar_html" => typing_bar_html(arg),
         "card_meta_html" => card_meta_html(arg),
-        "version" => "paperflow-web-wasm/1.0.9".to_string(),
+        "version" => "paperflow-web-wasm/1.1.0".to_string(),
         _ => String::new(),
     }
 }
@@ -566,6 +568,190 @@ fn format_rich_text_with_mentions(raw: &str) -> String {
     out
 }
 
+// ── Rich Markdown + @mentions + #hashtags (safe escaped) ─────────────────────
+fn is_hashtag_start_char(b: u8) -> bool {
+    b.is_ascii_alphabetic()
+}
+
+fn is_safe_http_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+fn extract_hashtags_json(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut tags: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'#' {
+            let valid_prefix = i == 0 || (!is_mention_char(bytes[i - 1]) && bytes[i - 1] != b'&');
+            if valid_prefix && i + 1 < bytes.len() && is_hashtag_start_char(bytes[i + 1]) {
+                let mut j = i + 1;
+                while j < bytes.len() && is_mention_char(bytes[j]) && (j - (i + 1)) < 32 {
+                    j += 1;
+                }
+                let len = j - (i + 1);
+                if len >= 2 {
+                    let lower = raw[i + 1..j].to_ascii_lowercase();
+                    if !tags.iter().any(|t| t == &lower) {
+                        tags.push(lower);
+                        if tags.len() >= 16 {
+                            break;
+                        }
+                    }
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut out = String::from("[");
+    for (idx, t) in tags.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_escape(t));
+    }
+    out.push(']');
+    out
+}
+
+fn format_rich_markdown(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len() + 64);
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        // Inline code: `code`
+        if b == b'`' {
+            if let Some(rel_end) = raw[i + 1..].find('`') {
+                if rel_end > 0 && !raw[i + 1..i + 1 + rel_end].contains('\n') {
+                    let code_txt = &raw[i + 1..i + 1 + rel_end];
+                    out.push_str("<code class=\"pf-inline-code\">");
+                    out.push_str(&escape_html(code_txt));
+                    out.push_str("</code>");
+                    i = i + 1 + rel_end + 1;
+                    continue;
+                }
+            }
+        }
+        // Bold: **text**
+        if b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            if let Some(rel_end) = raw[i + 2..].find("**") {
+                if rel_end > 0 && rel_end <= 240 && !raw[i + 2..i + 2 + rel_end].contains('\n') {
+                    let inner = &raw[i + 2..i + 2 + rel_end];
+                    out.push_str("<strong>");
+                    out.push_str(&format_rich_text_with_mentions(inner));
+                    out.push_str("</strong>");
+                    i = i + 2 + rel_end + 2;
+                    continue;
+                }
+            }
+        }
+        // Italic: *text*
+        if b == b'*' && (i + 1 < bytes.len() && bytes[i + 1] != b' ' && bytes[i + 1] != b'*') {
+            if let Some(rel_end) = raw[i + 1..].find('*') {
+                let candidate = &raw[i + 1..i + 1 + rel_end];
+                if rel_end > 0 && rel_end <= 180 && !candidate.contains('\n') && !candidate.ends_with(' ') {
+                    out.push_str("<em>");
+                    out.push_str(&format_rich_text_with_mentions(candidate));
+                    out.push_str("</em>");
+                    i = i + 1 + rel_end + 1;
+                    continue;
+                }
+            }
+        }
+        // Safe Markdown link: [label](https://...)
+        if b == b'[' {
+            if let Some(close_bracket) = raw[i + 1..].find(']') {
+                let label_end = i + 1 + close_bracket;
+                if label_end + 1 < bytes.len() && bytes[label_end + 1] == b'(' {
+                    if let Some(close_paren) = raw[label_end + 2..].find(')') {
+                        let label = &raw[i + 1..label_end];
+                        let url = raw[label_end + 2..label_end + 2 + close_paren].trim();
+                        if !label.is_empty() && !label.contains('\n') && !url.contains('\n') && is_safe_http_url(url) {
+                            let safe_url = escape_html(url);
+                            out.push_str("<a class=\"pf-md-link\" href=\"");
+                            out.push_str(&safe_url);
+                            out.push_str("\" target=\"_blank\" rel=\"noopener noreferrer\" onclick=\"event.stopPropagation();\">");
+                            out.push_str(&escape_html(label));
+                            out.push_str("</a>");
+                            i = label_end + 2 + close_paren + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        // @mention
+        if b == b'@' {
+            let valid_prefix = i == 0 || !is_mention_char(bytes[i - 1]);
+            if valid_prefix {
+                let mut j = i + 1;
+                while j < bytes.len() && is_mention_char(bytes[j]) && (j - (i + 1)) < 24 {
+                    j += 1;
+                }
+                let uname_len = j - (i + 1);
+                if uname_len >= 2 {
+                    let uname = &raw[i + 1..j];
+                    let safe_u = escape_html(uname);
+                    let safe_l = safe_u.to_ascii_lowercase();
+                    out.push_str("<span class=\"pf-mention-link\" role=\"button\" tabindex=\"0\" onclick=\"event.stopPropagation(); openUserProfileModal('");
+                    out.push_str(&safe_u);
+                    out.push_str("', '");
+                    out.push_str(&safe_l);
+                    out.push_str("', event)\">@");
+                    out.push_str(&safe_u);
+                    out.push_str("</span>");
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        // #hashtag
+        if b == b'#' {
+            let valid_prefix = i == 0 || !is_mention_char(bytes[i - 1]);
+            if valid_prefix && i + 1 < bytes.len() && is_hashtag_start_char(bytes[i + 1]) {
+                let mut j = i + 1;
+                while j < bytes.len() && is_mention_char(bytes[j]) && (j - (i + 1)) < 32 {
+                    j += 1;
+                }
+                let tag_len = j - (i + 1);
+                if tag_len >= 2 {
+                    let tag = &raw[i + 1..j];
+                    let safe_t = escape_html(tag);
+                    let safe_l = safe_t.to_ascii_lowercase();
+                    out.push_str("<button type=\"button\" class=\"pf-hashtag-link\" onclick=\"event.stopPropagation(); filterByHashtag('");
+                    out.push_str(&safe_l);
+                    out.push_str("', event)\">#");
+                    out.push_str(&safe_t);
+                    out.push_str("</button>");
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        // Emit single UTF-8 char safely escaped
+        let ch_start = i;
+        i += 1;
+        while i < bytes.len() && (bytes[i] & 0b1100_0000) == 0b1000_0000 {
+            i += 1;
+        }
+        if let Ok(ch_str) = str::from_utf8(&bytes[ch_start..i]) {
+            match ch_str {
+                "&" => out.push_str("&amp;"),
+                "<" => out.push_str("&lt;"),
+                ">" => out.push_str("&gt;"),
+                "\"" => out.push_str("&quot;"),
+                "'" => out.push_str("&#039;"),
+                _ => out.push_str(ch_str),
+            }
+        }
+    }
+    out
+}
+
 // ── News Freshness ───────────────────────────────────────────────────────────
 fn freshness_json(arg: &str) -> String {
     let Some(v) = parse_json(arg) else {
@@ -767,6 +953,27 @@ fn search_match(arg: &str) -> String {
     let alias = v.get("alias").map(|x| x.as_str()).unwrap_or("").to_lowercase();
     let uname = v.get("uname").map(|x| x.as_str()).unwrap_or("").to_lowercase();
     let channel = v.get("channel").map(|x| x.as_str()).unwrap_or("").to_lowercase();
+
+    if let Some(tag_q) = q.strip_prefix('#') {
+        let needle = format!("#{}", tag_q.trim());
+        if needle.len() > 1 {
+            let check = |hay: &str| -> bool {
+                let mut start = 0;
+                while let Some(idx) = hay[start..].find(&needle) {
+                    let abs = start + idx;
+                    let after = abs + needle.len();
+                    let next_ok = after >= hay.len()
+                        || !is_mention_char(hay.as_bytes()[after]);
+                    if next_ok {
+                        return true;
+                    }
+                    start = abs + 1;
+                }
+                false
+            };
+            return if check(&title) || check(&body) { "1" } else { "0" }.to_string();
+        }
+    }
 
     let matched = title.contains(&q)
         || body.contains(&q)
@@ -1053,28 +1260,130 @@ fn leaderboard_html(arg: &str) -> String {
     out
 }
 
-// ── Paper Messages Bubble + Read Receipt Rendering ───────────────────────────
+// ── Paper Messages Bubble + Reactions + Quote + Photo + Read Receipt ─────────
+fn is_safe_img_src(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    lower.starts_with("data:image/jpeg;base64,")
+        || lower.starts_with("data:image/png;base64,")
+        || lower.starts_with("data:image/webp;base64,")
+        || lower.starts_with("https://")
+        || lower.starts_with("http://")
+}
+
+fn highlight_escaped(text: &str, needle_lower: &str) -> String {
+    if needle_lower.is_empty() {
+        return escape_html(text);
+    }
+    let hay_lower = text.to_lowercase();
+    if hay_lower.len() != text.len() || !hay_lower.contains(needle_lower) {
+        return escape_html(text);
+    }
+    let mut out = String::with_capacity(text.len() + 32);
+    let mut start = 0;
+    let nlen = needle_lower.len();
+    while let Some(pos) = hay_lower[start..].find(needle_lower) {
+        let abs = start + pos;
+        out.push_str(&escape_html(&text[start..abs]));
+        out.push_str("<mark class=\"pf-pm-mark\">");
+        out.push_str(&escape_html(&text[abs..abs + nlen]));
+        out.push_str("</mark>");
+        start = abs + nlen;
+    }
+    out.push_str(&escape_html(&text[start..]));
+    out
+}
+
 fn msg_bubble_html(arg: &str) -> String {
     let Some(v) = parse_json(arg) else {
         return String::new();
     };
+    let doc_id = v.get("msgDocId").map(|x| x.as_str()).unwrap_or("");
+    let esc_doc = escape_html(doc_id);
     let is_out = v.get("isOutgoing").map(|x| x.as_bool()).unwrap_or(false);
     let is_seen = v.get("isSeen").map(|x| x.as_bool()).unwrap_or(false);
     let is_req = v.get("isRequestNote").map(|x| x.as_bool()).unwrap_or(false);
+    let is_edited = v.get("edited").map(|x| x.as_bool()).unwrap_or(false);
+    let can_edit = v.get("canEdit").map(|x| x.as_bool()).unwrap_or(false);
+    let can_unsend = v.get("canUnsend").map(|x| x.as_bool()).unwrap_or(false);
     let text = v.get("text").map(|x| x.as_str()).unwrap_or("");
     let time_label = v.get("timeLabel").map(|x| x.as_str()).unwrap_or("");
     let seen_label = v.get("seenLabel").map(|x| x.as_str()).unwrap_or("");
+    let reply_from = v.get("replyFrom").map(|x| x.as_str()).unwrap_or("");
+    let reply_preview = v.get("replyPreview").map(|x| x.as_str()).unwrap_or("");
+    let reply_doc_id = v.get("replyDocId").map(|x| x.as_str()).unwrap_or("");
+    let img_url = v.get("imageUrl").map(|x| x.as_str()).unwrap_or("");
+    let highlight = v.get("highlight").map(|x| x.as_str()).unwrap_or("").trim().to_lowercase();
+    let reactions = v.get("reactions").and_then(|x| x.as_arr()).unwrap_or(&[]);
 
-    let mut out = String::with_capacity(text.len() + 256);
+    let mut out = String::with_capacity(text.len() + 480);
     out.push_str("<div class=\"pm-bubble-row ");
     out.push_str(if is_out { "outgoing" } else { "incoming" });
-    out.push_str("\"><div class=\"pm-bubble\">");
+    if !doc_id.is_empty() {
+        out.push_str("\" id=\"pm-row-");
+        out.push_str(&esc_doc);
+        out.push_str("\" data-docid=\"");
+        out.push_str(&esc_doc);
+    }
+    out.push_str("\">");
+
+    // Hover/tap quick actions toolbar
+    if !doc_id.is_empty() {
+        out.push_str("<div class=\"pm-bubble-actions\" role=\"toolbar\" aria-label=\"Message actions\">");
+        out.push_str(&format!(
+            "<button type=\"button\" class=\"pm-act-btn\" title=\"Reply\" aria-label=\"Reply\" onclick=\"startPmReply('{0}', event)\">↩</button>",
+            esc_doc
+        ));
+        out.push_str(&format!(
+            "<button type=\"button\" class=\"pm-act-btn\" title=\"React\" aria-label=\"React\" onclick=\"togglePmReactionPicker('{0}', event)\">☺</button>",
+            esc_doc
+        ));
+        if can_edit {
+            out.push_str(&format!(
+                "<button type=\"button\" class=\"pm-act-btn\" title=\"Edit\" aria-label=\"Edit\" onclick=\"startPmEdit('{0}', event)\">✎</button>",
+                esc_doc
+            ));
+        }
+        if can_unsend {
+            out.push_str(&format!(
+                "<button type=\"button\" class=\"pm-act-btn is-danger\" title=\"Unsend\" aria-label=\"Unsend\" onclick=\"requestPmUnsend('{0}', event)\">🗑</button>",
+                esc_doc
+            ));
+        }
+        out.push_str("</div>");
+    }
+
+    out.push_str("<div class=\"pm-bubble-wrap\"><div class=\"pm-bubble\">");
     if is_req {
         out.push_str("<div class=\"pm-bubble-req-tag\">📩 Short Request Message</div>");
     }
-    out.push_str("<div>");
-    out.push_str(&escape_html(text));
-    out.push_str("</div><div class=\"pm-bubble-meta\"><span>");
+    if !reply_preview.is_empty() || !reply_from.is_empty() {
+        let esc_rdoc = escape_html(reply_doc_id);
+        out.push_str("<button type=\"button\" class=\"pm-reply-quote\" onclick=\"scrollToPmMessage('");
+        out.push_str(&esc_rdoc);
+        out.push_str("', event)\"><span class=\"pm-reply-quote-from\">@");
+        out.push_str(&escape_html(if reply_from.is_empty() { "message" } else { reply_from }));
+        out.push_str("</span><span class=\"pm-reply-quote-text\">");
+        out.push_str(&escape_html(reply_preview));
+        out.push_str("</span></button>");
+    }
+    if !img_url.is_empty() && is_safe_img_src(img_url) {
+        let esc_img = escape_html(img_url);
+        out.push_str("<img class=\"pm-bubble-photo\" src=\"");
+        out.push_str(&esc_img);
+        out.push_str("\" alt=\"Encrypted photo\" loading=\"lazy\" onclick=\"openLightbox('");
+        out.push_str(&esc_img);
+        out.push_str("')\" />");
+    }
+    if !text.is_empty() {
+        out.push_str("<div class=\"pm-bubble-text\">");
+        out.push_str(&highlight_escaped(text, &highlight));
+        out.push_str("</div>");
+    }
+    out.push_str("<div class=\"pm-bubble-meta\">");
+    if is_edited {
+        out.push_str("<span class=\"pm-edited-tag\">edited</span>");
+    }
+    out.push_str("<span>");
     out.push_str(&escape_html(time_label));
     out.push_str("</span>");
     if is_out {
@@ -1092,7 +1401,31 @@ fn msg_bubble_html(arg: &str) -> String {
             out.push_str("<span class=\"pm-ticks pm-ticks-sent\" title=\"Sent\">✓ Sent</span>");
         }
     }
-    out.push_str("</div></div></div>");
+    out.push_str("</div></div>");
+
+    if !reactions.is_empty() && !doc_id.is_empty() {
+        out.push_str("<div class=\"pm-reactions-row\">");
+        for r in reactions {
+            let emoji = r.get("emoji").map(|x| x.as_str()).unwrap_or("");
+            let count = r.get("count").map(|x| x.as_f64() as i64).unwrap_or(0);
+            let mine = r.get("mine").map(|x| x.as_bool()).unwrap_or(false);
+            if emoji.is_empty() || count <= 0 {
+                continue;
+            }
+            let esc_e = escape_html(emoji);
+            out.push_str(&format!(
+                "<button type=\"button\" class=\"pm-reaction-chip{}\" onclick=\"togglePmReaction('{}', '{}', event)\"><span>{}</span><span>{}</span></button>",
+                if mine { " is-mine" } else { "" },
+                esc_doc,
+                esc_e,
+                esc_e,
+                count
+            ));
+        }
+        out.push_str("</div>");
+    }
+
+    out.push_str("</div></div>");
     out
 }
 

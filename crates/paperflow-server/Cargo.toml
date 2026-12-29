@@ -1,6 +1,6 @@
 [package]
 name = "paperflow-server"
-version = "1.0.9"
+version = "1.1.0"
 edition = "2021"
 description = "Paper Flow high-performance zero-dependency Rust HTTP/API/RSS server"
 

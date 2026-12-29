@@ -138,6 +138,18 @@
         <span class="theme-switch-pill" id="notifStatusPill">ENABLE</span>
       </button>
 
+      <!-- FEED DENSITY TOGGLE (COMPACT VS COMFORTABLE) -->
+      <button type="button" class="btn-side-option" id="sideBtnDensity" onclick="toggleFeedDensity()">
+        <span id="densityMenuLabel">▤ Compact Feed</span>
+        <span class="theme-switch-pill" id="densityStatusPill">OFF</span>
+      </button>
+
+      <!-- EXPORT PERSONAL BACKUP -->
+      <button type="button" class="btn-side-option" id="sideBtnExportBackup" onclick="exportMyPaperFlowBackup()">
+        <span>💾 Export My Backup</span>
+        <span>↓</span>
+      </button>
+
       <!-- APP DOWNLOADS DROPDOWN MENU (IN SIDE PANEL) -->
       <div class="side-app-dropdown-wrap" id="sideAppDropdownWrap">
         <button type="button" class="btn-side-option side-app-dropdown-trigger" id="sideBtnAppDropdown" onclick="toggleSideAppDropdown(event)" aria-expanded="false">
@@ -150,7 +162,7 @@
           <section class="paperflow-apk-section" id="paperflowApkSection" style="margin: 0;">
             <div class="paperflow-apk-header">
               <span>📱 Paper Flow Android</span>
-              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.9 · LIVE SYNC</span>
+              <span style="opacity: 0.85; font-size: 0.6rem;">v1.1.0 · LIVE SYNC</span>
             </div>
             <div class="paperflow-apk-body">
               <div class="paperflow-apk-top">
@@ -160,10 +172,10 @@
                     <span>Paper Flow APK</span>
                     <span class="apk-updated-tag">Updated</span>
                   </div>
-                  <div class="paperflow-apk-sub">Matches the website 1:1 with refined mobile UI, Activity inbox, collapsible nested threads &amp; @mentions, polls, multi-photo carousels, link previews, and trending channels.</div>
+                  <div class="paperflow-apk-sub">Matches the website 1:1 with Paper Messages reactions, reply quotes, edit/unsend, encrypted photos, pinned chats &amp; search, saved drafts, markdown &amp; hashtags, compact mode, backup export, and smart news fallback.</div>
                 </div>
               </div>
-              <a href="/Paper-Flow.apk?v=1.0.9" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.9) ↓</a>
+              <a href="/Paper-Flow.apk?v=1.1.0" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.1.0) ↓</a>
             </div>
           </section>
 
@@ -187,12 +199,12 @@
     <section class="paperflow-update-section" id="paperflowUpdateSection" style="display: none;">
       <div class="paperflow-update-header">
         <span>⚡ App Update Available</span>
-        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.9</span>
+        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.1.0</span>
       </div>
       <div class="paperflow-update-body">
         <div class="paperflow-update-title" id="updateTitle">A new version of Paper Flow is ready!</div>
-        <div class="paperflow-update-notes" id="updateNotes">Updated with live Firestore social sync, creator karma &amp; verified badges, channel moderator tools (mods, pins, bans), short video uploads, bookmark folders, reliable news feeds, reading-time badges, freshness indicators, and customizable news categories.</div>
-        <a href="/Paper-Flow.apk?v=1.0.9" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.9) ↓</a>
+        <div class="paperflow-update-notes" id="updateNotes">Paper Messages reactions, reply quotes, edit/unsend, encrypted photos, message search &amp; pinned chats, saved post drafts, markdown &amp; hashtag filtering, compact feed density toggle, backup export, and smart client news fallback.</div>
+        <a href="/Paper-Flow.apk?v=1.1.0" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.1.0) ↓</a>
       </div>
     </section>
 
@@ -329,6 +341,15 @@
         </button>
         <div class="filter-dropdown-menu" id="filterGroup"></div>
       </div>
+
+      <button
+        type="button"
+        class="btn-density-toggle"
+        id="feedDensityBtn"
+        onclick="toggleFeedDensity()"
+        title="Toggle compact or comfortable feed density"
+        aria-label="Toggle feed density"
+      >▤</button>
     </div>
   </div>
 
@@ -403,8 +424,12 @@
     </div>
 
     <div class="compose-body">
+      <div class="compose-draft-banner" id="composeDraftBanner" style="display:none;">
+        <span id="composeDraftText">📝 Draft restored</span>
+        <button type="button" class="btn-draft-clear" onclick="clearComposeDraft()">Discard draft</button>
+      </div>
       <input type="text" id="postTitle" placeholder="Headline / Title (optional)" maxlength="120" />
-      <textarea id="postBody" placeholder="Write anything — a confession, a thought, a story, a question…" maxlength="5000"></textarea>
+      <textarea id="postBody" placeholder="Write anything — supports **bold**, *italic*, `code`, [link](https://…), @mentions &amp; #hashtags" maxlength="5000"></textarea>
 
       <div class="compose-row" style="display:flex; gap:0.55rem; flex-wrap:wrap;">
         <select id="postChannel" style="flex:1; min-width:170px;" aria-label="Choose Public Channel">

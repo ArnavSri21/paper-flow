@@ -397,7 +397,26 @@
   let inlineNewsSearch = '';
   let inlineBookmarkSearch = '';
   let _lastRenderedViewKey = '';
-  let decryptedTextCache = {}; // docId -> plaintext string
+  let decryptedTextCache = {}; // docId -> plaintext preview string
+  let decryptedMetaCache = {}; // docId -> { text, reply, img }
+  let pmReactionsByMsg = {};   // msgDocId -> { [userLower]: emoji }
+  let pmPinnedPeersSet = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('paperflow_pm_pins_v1') || '[]');
+      return new Set(Array.isArray(saved) ? saved.map(x => String(x || '').toLowerCase()).filter(Boolean) : []);
+    } catch (_) { return new Set(); }
+  })();
+  let activePmReplyTarget = null; // { docId, from, preview }
+  let activePmEditTarget = null;  // { docId, peerLower }
+  let pendingPmPhotoData = '';    // compressed JPEG data URL
+  let activePmThreadSearch = '';
+  let isPmThreadSearchOpen = false;
+  let openPmReactionPickerDocId = null;
+  let pendingPmUnsendDocId = null;
+  const PM_QUICK_REACTIONS = ['❤️', '👍', '😂', '🔥', '😮', '🙏'];
+  const POST_DRAFT_KEY = 'paperflow_post_draft_v1';
+  const FEED_DENSITY_KEY = 'paperflow_density_v1';
+  let _draftSaveTimer = null;
   let activeChatPeerLower = null; // currently selected usernameLower in Paper Messages
   let activePmTab = 'chats'; // 'chats' | 'requests' | 'users'
   let isPmChatMenuOpen = false;
@@ -959,24 +978,65 @@
     return String(val || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, maxLen) || 'anon';
   }
 
+  const PF_ALLOWED_TAGS = new Set(['other', 'confession', 'story', 'opinion', 'news', 'question', 'updates']);
+
+  function sanitizeFirestoreDocId(docId) {
+    return String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  }
+
+  function logStructuredFirestoreError(err, operationType, path) {
+    const info = {
+      error: err instanceof Error ? err.message : String(err),
+      operationType,
+      path: path || null,
+      authInfo: {
+        userId: currentUser?.usernameLower || null,
+        email: null,
+        emailVerified: null,
+        isAnonymous: !currentUser,
+        tenantId: null,
+        providerInfo: []
+      }
+    };
+    console.warn('Firestore Error:', JSON.stringify(info));
+  }
+
   async function safeFirestoreSet(docId, payload) {
     if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    const safeId = sanitizeFirestoreDocId(docId);
+    if (!safeId) return false;
+    const rawBody = (payload && typeof payload.body === 'string' && payload.body.trim())
+      ? payload.body.trim()
+      : String(payload?.docType || 'sync_record');
+    const rawTag = String(payload?.tag || 'other').trim().toLowerCase();
+    const rawAlias = String(payload?.alias || currentUser?.username || 'Reader').trim() || 'Reader';
+    const docData = {
+      ...payload,
+      body: rawBody.slice(0, 5000),
+      tag: PF_ALLOWED_TAGS.has(rawTag) ? rawTag : 'other',
+      alias: rawAlias.slice(0, 30),
+      ts: serverTimestamp()
+    };
     try {
-      await setDoc(doc(db, "posts", docId), { ...payload, ts: serverTimestamp() });
+      await setDoc(doc(db, "posts", safeId), docData);
       return true;
     } catch (e) {
       if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, 'write', `posts/${safeId}`);
       return false;
     }
   }
 
   async function safeFirestoreDelete(docId) {
     if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    const safeId = sanitizeFirestoreDocId(docId);
+    if (!safeId) return false;
     try {
-      await deleteDoc(doc(db, "posts", docId));
+      await deleteDoc(doc(db, "posts", safeId));
       return true;
     } catch (e) {
       if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      else logStructuredFirestoreError(e, 'delete', `posts/${safeId}`);
       return false;
     }
   }
@@ -1607,15 +1667,192 @@
   }
 
   function formatRichTextWithMentions(rawText) {
-    const w = pfWasmCall('rich_text', String(rawText || ''));
+    const str = String(rawText || '');
+    const w = pfWasmCall('rich_markdown', str);
     if (w !== null) return w;
-    const escaped = esc(String(rawText || ''));
-    return escaped.replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{2,24})/g, (match, prefix, uname) => {
-      const safeUser = esc(uname);
-      const safeLower = esc(uname.toLowerCase());
-      return `${prefix}<span class="pf-mention-link" role="button" tabindex="0" onclick="event.stopPropagation(); openUserProfileModal('${safeUser}', '${safeLower}', event)">@${safeUser}</span>`;
-    });
+    const escaped = esc(str);
+    return escaped
+      .replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{2,24})/g, (match, prefix, uname) => {
+        const safeUser = esc(uname);
+        const safeLower = esc(uname.toLowerCase());
+        return `${prefix}<span class="pf-mention-link" role="button" tabindex="0" onclick="event.stopPropagation(); openUserProfileModal('${safeUser}', '${safeLower}', event)">@${safeUser}</span>`;
+      })
+      .replace(/(^|[^a-zA-Z0-9_&])#([a-zA-Z][a-zA-Z0-9_]{1,31})/g, (match, prefix, tag) => {
+        const safeTag = esc(tag);
+        const safeLower = esc(tag.toLowerCase());
+        return `${prefix}<button type="button" class="pf-hashtag-link" onclick="event.stopPropagation(); filterByHashtag('${safeLower}', event)">#${safeTag}</button>`;
+      });
   }
+
+  window.filterByHashtag = function (tag, e) {
+    if (e) e.stopPropagation();
+    const clean = String(tag || '').trim().toLowerCase().replace(/^#/, '');
+    if (!clean) return;
+    if (activeViewMode !== 'board') {
+      switchViewMode('board', 'all');
+    }
+    const bubble = document.getElementById('floatingSearchBubble');
+    const inp = document.getElementById('searchInput');
+    if (bubble) bubble.classList.add('open');
+    if (inp) {
+      inp.value = `#${clean}`;
+      handleSearchInput();
+    }
+    showToast(`Filtering posts by #${clean}`);
+  };
+
+  // ── v1.1.0: COMPACT VS COMFORTABLE FEED DENSITY ────────────────────────────
+  function applyFeedDensity(mode) {
+    const isCompact = mode === 'compact';
+    document.body.classList.toggle('pf-density-compact', isCompact);
+    const pill = document.getElementById('densityStatusPill');
+    if (pill) {
+      pill.textContent = isCompact ? 'ON' : 'OFF';
+      pill.classList.toggle('on', isCompact);
+    }
+    const btn = document.getElementById('feedDensityBtn');
+    if (btn) {
+      btn.classList.toggle('active', isCompact);
+      btn.title = isCompact ? 'Switch to comfortable feed' : 'Switch to compact feed';
+    }
+  }
+  try {
+    applyFeedDensity(localStorage.getItem(FEED_DENSITY_KEY) === 'compact' ? 'compact' : 'comfortable');
+  } catch (_) {}
+
+  window.toggleFeedDensity = function () {
+    const next = document.body.classList.contains('pf-density-compact') ? 'comfortable' : 'compact';
+    try { localStorage.setItem(FEED_DENSITY_KEY, next); } catch (_) {}
+    applyFeedDensity(next);
+    showToast(next === 'compact' ? 'Compact feed enabled' : 'Comfortable feed enabled');
+  };
+
+  // ── v1.1.0: EXPORT PERSONAL BACKUP (JSON DOWNLOAD) ─────────────────────────
+  window.exportMyPaperFlowBackup = function () {
+    const me = currentUser?.usernameLower || '';
+    const myPosts = me
+      ? (allPosts || []).filter(p => (p.authorUsername || '').toLowerCase() === me || (p.alias || '').trim().toLowerCase() === me)
+      : [];
+    const starredIds = Array.from(localStarredSet || []);
+    const bookmarks = starredIds.map(id => findPostAnywhere(id) || (starredPostsArchiveMap && starredPostsArchiveMap[id]) || { id }).filter(Boolean);
+    const payload = {
+      app: 'Paper Flow',
+      version: '1.1.0',
+      exportedAt: new Date().toISOString(),
+      profile: currentUser ? {
+        username: currentUser.username,
+        usernameLower: currentUser.usernameLower,
+        bio: currentUser.bio || '',
+        avatar: currentUser.avatar || '',
+        stats: computeUserKarmaAndStats(currentUser.usernameLower)
+      } : null,
+      feedDensity: document.body.classList.contains('pf-density-compact') ? 'compact' : 'comfortable',
+      followedChannels: Array.from(followedChannelsSet || []),
+      followedCreators: Array.from(followedUsersSet || []),
+      pinnedChats: Array.from(pmPinnedPeersSet || []),
+      hiddenNewsCategories: Array.from(hiddenNewsCategoriesSet || []),
+      bookmarkFolders: bookmarkFoldersState || { folders: ['Read Later'], map: {} },
+      myPosts,
+      bookmarks
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const slug = (me || 'reader').replace(/[^a-z0-9_-]/gi, '');
+    a.href = url;
+    a.download = `paperflow-backup-${slug}-${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (_) {}
+    }, 3000);
+    showToast(`Exported backup (${myPosts.length} flows, ${bookmarks.length} bookmarks)`);
+  };
+
+  // ── v1.1.0: AUTO-SAVED POST DRAFTS ─────────────────────────────────────────
+  function readSavedPostDraft() {
+    try {
+      const d = JSON.parse(localStorage.getItem(POST_DRAFT_KEY) || 'null');
+      if (d && typeof d === 'object' && (d.title || d.body || d.linkUrl)) return d;
+    } catch (_) {}
+    return null;
+  }
+
+  function saveComposeDraftNow() {
+    if (editingPostId) return;
+    const title = document.getElementById('postTitle')?.value || '';
+    const body = document.getElementById('postBody')?.value || '';
+    const tag = document.getElementById('postTag')?.value || 'other';
+    const channel = document.getElementById('postChannel')?.value || '';
+    const linkUrl = document.getElementById('postLinkUrl')?.value || '';
+    const linkTitle = document.getElementById('postLinkTitle')?.value || '';
+    if (!title.trim() && !body.trim() && !linkUrl.trim()) {
+      try { localStorage.removeItem(POST_DRAFT_KEY); } catch (_) {}
+      return;
+    }
+    try {
+      localStorage.setItem(POST_DRAFT_KEY, JSON.stringify({
+        title, body, tag, channel, linkUrl, linkTitle, updatedAt: Date.now()
+      }));
+    } catch (_) {}
+  }
+
+  function scheduleComposeDraftSave() {
+    if (editingPostId) return;
+    if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+    _draftSaveTimer = setTimeout(saveComposeDraftNow, 300);
+  }
+
+  function restoreComposeDraftIfPresent() {
+    const banner = document.getElementById('composeDraftBanner');
+    const draft = readSavedPostDraft();
+    if (!draft) {
+      if (banner) banner.style.display = 'none';
+      return;
+    }
+    const titleEl = document.getElementById('postTitle');
+    const bodyEl = document.getElementById('postBody');
+    const tagEl = document.getElementById('postTag');
+    const chEl = document.getElementById('postChannel');
+    const linkUrlEl = document.getElementById('postLinkUrl');
+    const linkTitleEl = document.getElementById('postLinkTitle');
+    if (titleEl && !titleEl.value && draft.title) titleEl.value = draft.title;
+    if (bodyEl && !bodyEl.value && draft.body) bodyEl.value = draft.body;
+    if (tagEl && draft.tag) tagEl.value = draft.tag;
+    if (chEl && draft.channel) chEl.value = draft.channel;
+    if (linkUrlEl && !linkUrlEl.value && draft.linkUrl) linkUrlEl.value = draft.linkUrl;
+    if (linkTitleEl && !linkTitleEl.value && draft.linkTitle) linkTitleEl.value = draft.linkTitle;
+    if (banner) {
+      const textEl = document.getElementById('composeDraftText');
+      if (textEl) textEl.textContent = `📝 Draft restored (${draft.updatedAt ? formatTime(new Date(draft.updatedAt)) : 'saved'})`;
+      banner.style.display = 'flex';
+    }
+  }
+
+  window.clearComposeDraft = function () {
+    try { localStorage.removeItem(POST_DRAFT_KEY); } catch (_) {}
+    const t = document.getElementById('postTitle');
+    const b = document.getElementById('postBody');
+    const lu = document.getElementById('postLinkUrl');
+    const lt = document.getElementById('postLinkTitle');
+    if (t) t.value = '';
+    if (b) b.value = '';
+    if (lu) lu.value = '';
+    if (lt) lt.value = '';
+    const banner = document.getElementById('composeDraftBanner');
+    if (banner) banner.style.display = 'none';
+    showToast('Draft discarded');
+  };
+
+  ['postTitle', 'postBody', 'postTag', 'postChannel', 'postLinkUrl', 'postLinkTitle'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', scheduleComposeDraftSave);
+      el.addEventListener('change', scheduleComposeDraftSave);
+    }
+  });
 
   function emitSocialActivity(payload) {
     if (!currentUser || !currentUser.usernameLower || !payload || !payload.targetUser) return;
@@ -4482,6 +4719,7 @@
     clearImageAttachment();
     clearLinkAttachment();
     if (typeof clearPollAttachment === 'function') clearPollAttachment();
+    restoreComposeDraftIfPresent();
     openModalWithMotion('composeModalBackdrop');
     document.getElementById('fabPostBtn')?.classList.add('modal-open');
     if ('Notification' in window && Notification.permission === 'default') {
@@ -4621,7 +4859,7 @@
 
   // ── USER STORAGE IN FIRESTORE ───────────────────────────────────────────────
   function getUserDocRef(usernameLower) {
-    return doc(db, "posts", `__user__${usernameLower}`);
+    return doc(db, "posts", sanitizeFirestoreDocId(`__user__${usernameLower}`));
   }
 
   async function fetchUserRecord(usernameLower) {
@@ -4729,6 +4967,8 @@
       const nextNewsPrefs = {};
       const nextPmTyping = {};
       const nextPmReceipts = {};
+      const nextPmReactions = {};
+      const nextPmPins = {};
 
       function registerUserInDirectory(uLowerRaw, displayRaw, avatarRaw, bioRaw) {
         const uLower = String(uLowerRaw || '').trim().toLowerCase();
@@ -4901,11 +5141,13 @@
               toUser: String(data.toUser).toLowerCase(),
               toDisplay: data.toDisplay || data.toUser,
               encryptedBody: data.body || '',
+              encryptedImage: (typeof data.imageUrl === 'string' && data.imageUrl) ? data.imageUrl : '',
               isRequestNote: Boolean(data.isRequestNote),
+              editedAt: Number(data.editedAt) || 0,
               createdAt: data.createdAt || (data.ts?.toDate ? data.ts.toDate().getTime() : Date.now())
             };
             nextPaperMessages[pk].push(msgObj);
-            queueDecryptPaperRecord(id, data.body || '', data.fromUser, data.toUser);
+            queueDecryptPaperRecord(id, data.body || '', data.fromUser, data.toUser, msgObj.encryptedImage);
           }
           return;
         }
@@ -4931,6 +5173,27 @@
           if (pk && u && lr > 0) {
             if (!nextPmReceipts[pk]) nextPmReceipts[pk] = {};
             nextPmReceipts[pk][u] = Math.max(nextPmReceipts[pk][u] || 0, lr);
+          }
+          return;
+        }
+
+        // 7d. Paper Messages Emoji Reaction Record
+        if (id.startsWith('__pmreact__') || data.docType === 'pm_reaction') {
+          const mId = String(data.msgDocId || '').trim();
+          const u = String(data.userLower || '').trim().toLowerCase();
+          const emoji = String(data.emoji || '').trim();
+          if (mId && u && emoji) {
+            if (!nextPmReactions[mId]) nextPmReactions[mId] = {};
+            nextPmReactions[mId][u] = emoji;
+          }
+          return;
+        }
+
+        // 7e. Paper Messages Pinned Chats Record
+        if (id.startsWith('__pmpins__') || data.docType === 'pm_pins') {
+          const u = String(data.userLower || '').trim().toLowerCase();
+          if (u && Array.isArray(data.peers)) {
+            nextPmPins[u] = data.peers.map(x => String(x || '').toLowerCase()).filter(Boolean);
           }
           return;
         }
@@ -5335,6 +5598,11 @@
       paperMessagesByPair = nextPaperMessages;
       pmTypingByPair = nextPmTyping;
       pmReceiptsByPair = nextPmReceipts;
+      pmReactionsByMsg = nextPmReactions;
+      if (currentUser && currentUser.usernameLower && nextPmPins[currentUser.usernameLower]) {
+        pmPinnedPeersSet = new Set(nextPmPins[currentUser.usernameLower]);
+        try { localStorage.setItem('paperflow_pm_pins_v1', JSON.stringify(Array.from(pmPinnedPeersSet))); } catch (_) {}
+      }
       if (activeViewMode === 'messages' && activeChatPeerLower && currentUser) {
         renderPaperMessagesUI();
       }
@@ -5872,7 +6140,8 @@
           ? `<button type="button" class="btn-small" onclick="toggleVerifyUser('${esc(cleanLower)}', '${esc(resolvedName)}')">${isVerifiedUser ? '✕ Unverify User' : '✓ Verify User'}</button>`
           : ''}
         ${isOwnProfile
-          ? `<button type="button" class="btn-post" style="padding: 0.5rem 1.1rem; font-size: 0.72rem;" onclick="closeUserProfileModal(); openAuthModal('profile');">✎ Edit Profile &amp; About</button>`
+          ? `<button type="button" class="btn-small" onclick="exportMyPaperFlowBackup()">💾 Export Backup</button>
+             <button type="button" class="btn-post" style="padding: 0.5rem 1.1rem; font-size: 0.72rem;" onclick="closeUserProfileModal(); openAuthModal('profile');">✎ Edit Profile &amp; About</button>`
           : `<button type="button" class="btn-post" style="padding: 0.5rem 1.1rem; font-size: 0.72rem;" onclick="closeUserProfileModal(); openPaperMessagesWithUser('${esc(cleanLower)}', '${esc(resolvedName)}');">🔒 Paper Message @${esc(resolvedName)}</button>`
         }
         <button type="button" class="btn-small" onclick="closeUserProfileModal()">Close</button>
@@ -6411,6 +6680,9 @@
       document.getElementById('postTitle').value = '';
       document.getElementById('postBody').value  = '';
       document.getElementById('postTag').value   = 'other';
+      try { localStorage.removeItem(POST_DRAFT_KEY); } catch (_) {}
+      const banner = document.getElementById('composeDraftBanner');
+      if (banner) banner.style.display = 'none';
       clearImageAttachment();
       clearVideoAttachment();
       clearLinkAttachment();
@@ -7798,11 +8070,63 @@
     }
   }
 
-  function queueDecryptPaperRecord(docId, encryptedStr, u1, u2) {
-    if (decryptedTextCache[docId] !== undefined) return;
+  function parsePmEnvelope(plain) {
+    const s = String(plain || '');
+    if (s.startsWith('PFMSG_V2:')) {
+      try {
+        const obj = JSON.parse(s.slice(9));
+        if (obj && typeof obj === 'object') {
+          return {
+            text: String(obj.t || ''),
+            reply: (obj.r && typeof obj.r === 'object') ? {
+              docId: String(obj.r.id || ''),
+              from: String(obj.r.from || ''),
+              preview: String(obj.r.preview || '')
+            } : null,
+            img: (typeof obj.img === 'string' && /^data:image\/(jpeg|png|webp);base64,/i.test(obj.img)) ? obj.img : ''
+          };
+        }
+      } catch (_) {}
+    }
+    return { text: s, reply: null, img: '' };
+  }
+
+  function encodePmEnvelope(text, replyObj, imgDataUrl) {
+    const cleanText = String(text || '');
+    const cleanImg = (typeof imgDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,/i.test(imgDataUrl)) ? imgDataUrl : '';
+    const hasReply = Boolean(replyObj && (replyObj.preview || replyObj.from));
+    if (!hasReply && !cleanImg) return cleanText;
+    const payload = { t: cleanText };
+    if (hasReply) {
+      payload.r = {
+        id: String(replyObj.docId || ''),
+        from: String(replyObj.from || ''),
+        preview: String(replyObj.preview || '').slice(0, 120)
+      };
+    }
+    if (cleanImg) payload.img = cleanImg;
+    return 'PFMSG_V2:' + JSON.stringify(payload);
+  }
+
+  function pmMetaPreviewText(meta) {
+    if (!meta) return '';
+    if (meta.text && meta.text.trim()) return meta.text.trim();
+    if (meta.img) return '📷 Encrypted photo';
+    return '';
+  }
+
+  function queueDecryptPaperRecord(docId, encryptedStr, u1, u2, encryptedImgStr = '') {
+    if (decryptedTextCache[docId] !== undefined && decryptedMetaCache[docId] !== undefined) return;
     decryptedTextCache[docId] = '🔒 Decrypting…';
-    decryptPaperMessage(encryptedStr, u1, u2).then(plain => {
-      decryptedTextCache[docId] = plain;
+    const textPromise = decryptPaperMessage(encryptedStr, u1, u2);
+    const imgPromise = encryptedImgStr ? decryptPaperMessage(encryptedImgStr, u1, u2) : Promise.resolve('');
+    Promise.all([textPromise, imgPromise]).then(([plain, plainImg]) => {
+      const meta = parsePmEnvelope(plain);
+      if (plainImg && /^data:image\/(jpeg|png|webp);base64,/i.test(plainImg)) {
+        meta.img = plainImg;
+      }
+      decryptedMetaCache[docId] = meta;
+      decryptedTextCache[docId] = pmMetaPreviewText(meta) || plain;
       if (activeViewMode === 'messages') {
         renderPaperMessagesUI();
       }
@@ -7844,7 +8168,12 @@
       });
     });
 
-    return Array.from(peersMap.values()).sort((a, b) => b.lastTs - a.lastTs);
+    return Array.from(peersMap.values()).sort((a, b) => {
+      const ap = pmPinnedPeersSet.has(a.usernameLower) ? 1 : 0;
+      const bp = pmPinnedPeersSet.has(b.usernameLower) ? 1 : 0;
+      if (ap !== bp) return bp - ap;
+      return b.lastTs - a.lastTs;
+    });
   }
 
   function getIncomingPendingRequestsForMe() {
@@ -8124,32 +8453,94 @@
     const inp = document.getElementById('pmMessageInput');
     if (!inp) return;
     const text = inp.value.trim();
-    if (!text) return;
+    const editing = activePmEditTarget;
+    const imgToSend = editing ? '' : pendingPmPhotoData;
+    const replyToSend = editing ? null : activePmReplyTarget;
+
+    if (!text && !imgToSend) return;
 
     if (!canDirectMessageWithoutRequest(peerLower)) {
       showToast('Please send or accept a message request first.');
       return;
     }
 
-    inp.value = '';
     const me = currentUser.usernameLower;
     const peerEntry = usersDirectory[peerLower] || { username: peerLower, usernameLower: peerLower };
     const pairKey = getConversationPairKey(me, peerLower);
-    const msgDocId = `__pm__${pairKey}__${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+    // Edit existing sent message
+    if (editing && editing.docId) {
+      const targetMsg = (paperMessagesByPair[pairKey] || []).find(m => m.docId === editing.docId && m.fromUser === me);
+      if (!targetMsg) {
+        activePmEditTarget = null;
+        renderPaperMessagesUI();
+        return;
+      }
+      const prevMeta = decryptedMetaCache[editing.docId] || { text: '', reply: null, img: '' };
+      const nextMeta = { text, reply: prevMeta.reply, img: prevMeta.img };
+      const textEnvelope = encodePmEnvelope(nextMeta.text, nextMeta.reply, '');
+      const editedAt = Date.now();
+      inp.value = '';
+      activePmEditTarget = null;
+      try {
+        const encryptedText = await encryptPaperMessage(textEnvelope, me, peerLower);
+        const encryptedImg = nextMeta.img
+          ? (targetMsg.encryptedImage || await encryptPaperMessage(nextMeta.img, me, peerLower))
+          : '';
+        decryptedMetaCache[editing.docId] = nextMeta;
+        decryptedTextCache[editing.docId] = pmMetaPreviewText(nextMeta);
+        targetMsg.encryptedBody = encryptedText;
+        targetMsg.encryptedImage = encryptedImg;
+        targetMsg.editedAt = editedAt;
+        await setDoc(doc(db, "posts", editing.docId), {
+          title: null,
+          body: encryptedText.slice(0, 5000),
+          imageUrl: encryptedImg || null,
+          tag: 'other',
+          alias: currentUser.username.slice(0, 30),
+          ts: serverTimestamp(),
+          docType: 'paper_msg',
+          pairKey,
+          fromUser: me,
+          fromDisplay: currentUser.username,
+          toUser: peerLower,
+          toDisplay: peerEntry.username || peerLower,
+          isRequestNote: Boolean(targetMsg.isRequestNote),
+          editedAt,
+          createdAt: targetMsg.createdAt || editedAt
+        });
+        emitPmTypingState(peerLower, false);
+        renderPaperMessagesUI();
+        showToast('Message edited');
+      } catch (e) {
+        logStructuredFirestoreError(e, 'update', `posts/${editing.docId}`);
+        showToast('Could not edit message.');
+      }
+      return;
+    }
+
+    inp.value = '';
+    activePmReplyTarget = null;
+    pendingPmPhotoData = '';
+    const msgDocId = sanitizeFirestoreDocId(`__pm__${pairKey}__${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`);
 
     try {
-      const encrypted = await encryptPaperMessage(text, me, peerLower);
-      decryptedTextCache[msgDocId] = text;
+      const nextMeta = { text, reply: replyToSend, img: imgToSend };
+      const textEnvelope = encodePmEnvelope(text, replyToSend, '');
+      const encryptedText = await encryptPaperMessage(textEnvelope, me, peerLower);
+      const encryptedImg = imgToSend ? await encryptPaperMessage(imgToSend, me, peerLower) : '';
+      decryptedMetaCache[msgDocId] = nextMeta;
+      decryptedTextCache[msgDocId] = pmMetaPreviewText(nextMeta);
 
       // If @Marvelist messages someone without a request doc yet, mark conversation accepted
       if (isDeveloperUser(me) && (!msgRequestsByPair[pairKey] || msgRequestsByPair[pairKey].status !== 'accepted')) {
-        const reqDocId = `__msgreq__${pairKey}`;
+        const reqDocId = sanitizeFirestoreDocId(`__msgreq__${pairKey}`);
         if (msgRequestsByPair[pairKey]) {
           await deleteDoc(doc(db, "posts", reqDocId));
         }
         await setDoc(doc(db, "posts", reqDocId), {
           title: null,
-          body: encrypted,
+          body: encryptedText.slice(0, 5000),
           tag: 'other',
           alias: currentUser.username.slice(0, 30),
           ts: serverTimestamp(),
@@ -8164,9 +8555,11 @@
         });
       }
 
+      const nowMs = Date.now();
       await setDoc(doc(db, "posts", msgDocId), {
         title: null,
-        body: encrypted,
+        body: encryptedText.slice(0, 5000),
+        imageUrl: encryptedImg || null,
         tag: 'other',
         alias: currentUser.username.slice(0, 30),
         ts: serverTimestamp(),
@@ -8177,7 +8570,7 @@
         toUser: peerLower,
         toDisplay: peerEntry.username || peerLower,
         isRequestNote: false,
-        createdAt: Date.now()
+        createdAt: nowMs
       });
 
       if (!paperMessagesByPair[pairKey]) paperMessagesByPair[pairKey] = [];
@@ -8188,9 +8581,11 @@
         fromDisplay: currentUser.username,
         toUser: peerLower,
         toDisplay: peerEntry.username || peerLower,
-        encryptedBody: encrypted,
+        encryptedBody: encryptedText,
+        encryptedImage: encryptedImg,
         isRequestNote: false,
-        createdAt: Date.now()
+        editedAt: 0,
+        createdAt: nowMs
       });
 
       // Clear typing indicator immediately on send
@@ -8205,6 +8600,244 @@
     } catch (e) {
       console.error(e);
       showToast('Failed to send encrypted message.');
+    }
+  };
+
+  // ── v1.1.0: PAPER MESSAGES ACTIONS (REACT, REPLY, EDIT, UNSEND, PHOTO, PIN, SEARCH) ──
+  window.togglePinPmChat = function (peerLower, e) {
+    if (e) e.stopPropagation();
+    const clean = String(peerLower || '').trim().toLowerCase();
+    if (!clean) return;
+    if (pmPinnedPeersSet.has(clean)) {
+      pmPinnedPeersSet.delete(clean);
+      showToast(`Unpinned @${clean}`);
+    } else {
+      pmPinnedPeersSet.add(clean);
+      showToast(`Pinned @${clean}`);
+    }
+    const arr = Array.from(pmPinnedPeersSet);
+    try { localStorage.setItem('paperflow_pm_pins_v1', JSON.stringify(arr)); } catch (_) {}
+    if (currentUser && currentUser.usernameLower) {
+      const me = currentUser.usernameLower;
+      safeFirestoreSet(`__pmpins__${sanitizeFirestoreDocSegment(me, 32)}`, {
+        docType: 'pm_pins',
+        userLower: me,
+        peers: arr.slice(0, 30),
+        updatedAt: Date.now()
+      });
+    }
+    renderPaperMessagesUI();
+  };
+
+  window.togglePmReactionPicker = function (docId, e) {
+    if (e) e.stopPropagation();
+    openPmReactionPickerDocId = (openPmReactionPickerDocId === docId) ? null : docId;
+    pendingPmUnsendDocId = null;
+    renderPaperMessagesUI();
+  };
+
+  window.togglePmReaction = async function (msgDocId, emoji, e) {
+    if (e) e.stopPropagation();
+    if (!currentUser || !currentUser.usernameLower || !msgDocId) return;
+    const me = currentUser.usernameLower;
+    const reactDocId = `__pmreact__${sanitizeFirestoreDocSegment(msgDocId, 48)}__${sanitizeFirestoreDocSegment(me, 24)}`;
+    const existing = pmReactionsByMsg[msgDocId]?.[me] || '';
+    const removing = existing === emoji;
+    if (!pmReactionsByMsg[msgDocId]) pmReactionsByMsg[msgDocId] = {};
+    if (removing) {
+      delete pmReactionsByMsg[msgDocId][me];
+    } else {
+      pmReactionsByMsg[msgDocId][me] = emoji;
+    }
+    openPmReactionPickerDocId = null;
+    renderPaperMessagesUI();
+    try {
+      if (removing) {
+        await safeFirestoreDelete(reactDocId);
+      } else {
+        await safeFirestoreSet(reactDocId, {
+          docType: 'pm_reaction',
+          msgDocId,
+          userLower: me,
+          emoji: String(emoji).slice(0, 8),
+          updatedAt: Date.now()
+        });
+      }
+    } catch (_) {}
+  };
+
+  window.startPmReply = function (docId, e) {
+    if (e) e.stopPropagation();
+    if (!currentUser || !activeChatPeerLower) return;
+    const pk = getConversationPairKey(currentUser.usernameLower, activeChatPeerLower);
+    const msg = (paperMessagesByPair[pk] || []).find(m => m.docId === docId);
+    if (!msg) return;
+    const meta = decryptedMetaCache[docId] || { text: decryptedTextCache[docId] || '', img: '' };
+    const preview = pmMetaPreviewText(meta).slice(0, 120) || 'Encrypted message';
+    activePmEditTarget = null;
+    activePmReplyTarget = {
+      docId,
+      from: msg.fromDisplay || msg.fromUser,
+      preview
+    };
+    openPmReactionPickerDocId = null;
+    renderPaperMessagesUI();
+    document.getElementById('pmMessageInput')?.focus();
+  };
+
+  window.cancelPmReply = function () {
+    activePmReplyTarget = null;
+    renderPaperMessagesUI();
+  };
+
+  window.startPmEdit = function (docId, e) {
+    if (e) e.stopPropagation();
+    if (!currentUser || !activeChatPeerLower) return;
+    const me = currentUser.usernameLower;
+    const pk = getConversationPairKey(me, activeChatPeerLower);
+    const msg = (paperMessagesByPair[pk] || []).find(m => m.docId === docId && m.fromUser === me);
+    if (!msg) return;
+    const meta = decryptedMetaCache[docId] || { text: decryptedTextCache[docId] || '' };
+    activePmReplyTarget = null;
+    pendingPmPhotoData = '';
+    activePmEditTarget = { docId, peerLower: activeChatPeerLower };
+    openPmReactionPickerDocId = null;
+    renderPaperMessagesUI();
+    const inp = document.getElementById('pmMessageInput');
+    if (inp) {
+      inp.value = meta.text || '';
+      inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_) {}
+    }
+  };
+
+  window.cancelPmEdit = function () {
+    activePmEditTarget = null;
+    const inp = document.getElementById('pmMessageInput');
+    if (inp) inp.value = '';
+    renderPaperMessagesUI();
+  };
+
+  window.requestPmUnsend = function (docId, e) {
+    if (e) e.stopPropagation();
+    pendingPmUnsendDocId = (pendingPmUnsendDocId === docId) ? null : docId;
+    openPmReactionPickerDocId = null;
+    renderPaperMessagesUI();
+  };
+
+  window.cancelPmUnsend = function (e) {
+    if (e) e.stopPropagation();
+    pendingPmUnsendDocId = null;
+    renderPaperMessagesUI();
+  };
+
+  window.confirmPmUnsend = async function (docId, e) {
+    if (e) e.stopPropagation();
+    if (!currentUser || !activeChatPeerLower || !docId) return;
+    const me = currentUser.usernameLower;
+    const pk = getConversationPairKey(me, activeChatPeerLower);
+    pendingPmUnsendDocId = null;
+    if (paperMessagesByPair[pk]) {
+      paperMessagesByPair[pk] = paperMessagesByPair[pk].filter(m => !(m.docId === docId && m.fromUser === me));
+    }
+    delete decryptedTextCache[docId];
+    delete decryptedMetaCache[docId];
+    delete pmReactionsByMsg[docId];
+    renderPaperMessagesUI();
+    try {
+      await deleteDoc(doc(db, "posts", docId));
+      showToast('Message unsent');
+    } catch (_) {
+      showToast('Could not unsend message');
+    }
+  };
+
+  window.scrollToPmMessage = function (docId, e) {
+    if (e) e.stopPropagation();
+    if (!docId) return;
+    const row = document.getElementById(`pm-row-${docId}`);
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.remove('pm-row-flash');
+    void row.offsetWidth;
+    row.classList.add('pm-row-flash');
+    setTimeout(() => row.classList.remove('pm-row-flash'), 1200);
+  };
+
+  window.handlePmPhotoSelect = async function (ev) {
+    const file = ev?.target?.files?.[0];
+    if (!file) return;
+    if (ev.target) ev.target.value = '';
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select an image file');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = dataUrl;
+      });
+      const maxDim = 900;
+      let w = img.width || 600;
+      let h = img.height || 600;
+      if (w > maxDim || h > maxDim) {
+        const scale = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      let out = '';
+      for (const q of [0.78, 0.62, 0.48, 0.36]) {
+        out = canvas.toDataURL('image/jpeg', q);
+        if (out.length <= 240000) break; // ~180KB binary
+      }
+      if (out.length > 360000) {
+        showToast('Photo is too large to encrypt inside a chat message');
+        return;
+      }
+      pendingPmPhotoData = out;
+      activePmEditTarget = null;
+      renderPaperMessagesUI();
+      showToast('Photo attached & ready to encrypt');
+    } catch (_) {
+      showToast('Could not process photo');
+    }
+  };
+
+  window.clearPendingPmPhoto = function () {
+    pendingPmPhotoData = '';
+    renderPaperMessagesUI();
+  };
+
+  window.togglePmThreadSearch = function (e) {
+    if (e) e.stopPropagation();
+    isPmThreadSearchOpen = !isPmThreadSearchOpen;
+    if (!isPmThreadSearchOpen) activePmThreadSearch = '';
+    renderPaperMessagesUI();
+    if (isPmThreadSearchOpen) {
+      setTimeout(() => document.getElementById('pmThreadSearchInput')?.focus(), 20);
+    }
+  };
+
+  window.handlePmThreadSearch = function (val) {
+    activePmThreadSearch = String(val || '');
+    renderPaperMessagesUI();
+    const inp = document.getElementById('pmThreadSearchInput');
+    if (inp) {
+      inp.focus();
+      try { const l = inp.value.length; inp.setSelectionRange(l, l); } catch (_) {}
     }
   };
 
@@ -8462,6 +9095,7 @@
               : `<span class="pm-status-tag pending">Pending</span>`;
           }
 
+          const isPinnedPeer = pmPinnedPeersSet.has(peer.usernameLower);
           const item = document.createElement('div');
           item.className = 'pm-list-item' + (activeChatPeerLower === peer.usernameLower ? ' active' : '');
           item.onclick = () => selectPmChatPeer(peer.usernameLower, peerDir.username);
@@ -8470,10 +9104,14 @@
             <div class="pm-item-info">
               <div class="pm-item-top">
                 <span class="pm-item-name">
+                  ${isPinnedPeer ? `<span class="pm-pinned-indicator" title="Pinned chat">📌</span>` : ''}
                   <span>@${esc(peerDir.username)}</span>
                   ${peerIsDev ? `<span class="dev-badge">⚡</span>` : ''}
                 </span>
-                <span class="pm-item-time">${timeStr}</span>
+                <span style="display:inline-flex;align-items:center;gap:4px;">
+                  <button type="button" class="pm-pin-btn ${isPinnedPeer ? 'is-pinned' : ''}" title="${isPinnedPeer ? 'Unpin chat' : 'Pin chat'}" aria-label="${isPinnedPeer ? 'Unpin chat' : 'Pin chat'}" onclick="togglePinPmChat('${esc(peer.usernameLower)}', event)">📌</button>
+                  <span class="pm-item-time">${timeStr}</span>
+                </span>
               </div>
               <div class="pm-item-preview">
                 <span style="overflow:hidden;text-overflow:ellipsis;">${lastMsg?.fromUser === me ? '<span class="pm-ticks">✓✓</span> ' : ''}${esc(previewText)}</span>
@@ -8599,9 +9237,22 @@
       markPmThreadSeen(pairKey, peerLower, messages);
     }
 
-    const bubblesHTML = messages.map(m => {
+    const threadQ = activePmThreadSearch.trim().toLowerCase();
+    const visibleMessages = threadQ
+      ? messages.filter(m => {
+          const meta = decryptedMetaCache[m.docId] || { text: decryptedTextCache[m.docId] || '' };
+          return String(meta.text || '').toLowerCase().includes(threadQ);
+        })
+      : messages;
+
+    const bubblesHTML = visibleMessages.map(m => {
       const isOutgoing = m.fromUser === me;
-      const text = decryptedTextCache[m.docId] !== undefined ? decryptedTextCache[m.docId] : '🔒 Decrypting…';
+      const meta = decryptedMetaCache[m.docId] || {
+        text: decryptedTextCache[m.docId] !== undefined ? decryptedTextCache[m.docId] : '🔒 Decrypting…',
+        reply: null,
+        img: ''
+      };
+      const text = meta.text !== undefined ? meta.text : '';
       const timeLabel = m.createdAt
         ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
@@ -8609,29 +9260,75 @@
       const seenLabel = (isSeen && peerLastReadAt)
         ? new Date(peerLastReadAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
+      const rawReacts = pmReactionsByMsg[m.docId] || {};
+      const counts = {};
+      Object.entries(rawReacts).forEach(([u, em]) => {
+        if (!em) return;
+        if (!counts[em]) counts[em] = { emoji: em, count: 0, mine: false };
+        counts[em].count++;
+        if (u === me) counts[em].mine = true;
+      });
+      const reactionsArr = Object.values(counts);
+      const canEdit = Boolean(isOutgoing && !m.isRequestNote && meta.text);
+      const canUnsend = Boolean(isOutgoing);
+
+      let bubbleRow = '';
       if (_pfWasm) {
-        const w = pfWasmCall('msg_bubble_html', JSON.stringify({
+        bubbleRow = pfWasmCall('msg_bubble_html', JSON.stringify({
+          msgDocId: m.docId,
           isOutgoing,
           isSeen,
           isRequestNote: Boolean(m.isRequestNote),
+          edited: Boolean(m.editedAt && m.editedAt > 0),
+          canEdit,
+          canUnsend,
           text,
           timeLabel,
-          seenLabel
-        }));
-        if (w) return w;
+          seenLabel,
+          replyFrom: meta.reply?.from || '',
+          replyPreview: meta.reply?.preview || '',
+          replyDocId: meta.reply?.docId || '',
+          imageUrl: meta.img || '',
+          highlight: threadQ,
+          reactions: reactionsArr
+        })) || '';
       }
-      return `
-        <div class="pm-bubble-row ${isOutgoing ? 'outgoing' : 'incoming'}">
-          <div class="pm-bubble">
-            ${m.isRequestNote ? `<div class="pm-bubble-req-tag">📩 Short Request Message</div>` : ''}
-            <div>${esc(text)}</div>
-            <div class="pm-bubble-meta">
-              <span>${timeLabel}</span>
-              ${isOutgoing ? (isSeen ? `<span class="pm-ticks pm-ticks-seen">✓✓ Seen</span>` : `<span class="pm-ticks pm-ticks-sent">✓ Sent</span>`) : ''}
-            </div>
+      if (!bubbleRow) {
+        bubbleRow = `
+          <div class="pm-bubble-row ${isOutgoing ? 'outgoing' : 'incoming'}" id="pm-row-${esc(m.docId)}" data-docid="${esc(m.docId)}">
+            <div class="pm-bubble-wrap"><div class="pm-bubble">
+              ${m.isRequestNote ? `<div class="pm-bubble-req-tag">📩 Short Request Message</div>` : ''}
+              ${meta.img ? `<img class="pm-bubble-photo" src="${esc(meta.img)}" alt="Encrypted photo" loading="lazy" onclick="openLightbox('${esc(meta.img)}')" />` : ''}
+              <div>${esc(text)}</div>
+              <div class="pm-bubble-meta">
+                ${m.editedAt ? `<span class="pm-edited-tag">edited</span>` : ''}
+                <span>${timeLabel}</span>
+                ${isOutgoing ? (isSeen ? `<span class="pm-ticks pm-ticks-seen">✓✓ Seen</span>` : `<span class="pm-ticks pm-ticks-sent">✓ Sent</span>`) : ''}
+              </div>
+            </div></div>
           </div>
-        </div>
-      `;
+        `;
+      }
+
+      const pickerHTML = openPmReactionPickerDocId === m.docId
+        ? `<div style="display:flex;justify-content:${isOutgoing ? 'flex-end' : 'flex-start'};">
+             <div class="pm-reaction-picker" onclick="event.stopPropagation()">
+               ${PM_QUICK_REACTIONS.map(em => `<button type="button" class="pm-reaction-pick-btn" onclick="togglePmReaction('${esc(m.docId)}', '${em}', event)">${em}</button>`).join('')}
+             </div>
+           </div>`
+        : '';
+
+      const unsendConfirmHTML = pendingPmUnsendDocId === m.docId
+        ? `<div style="display:flex;justify-content:${isOutgoing ? 'flex-end' : 'flex-start'};">
+             <div class="pm-unsend-confirm" onclick="event.stopPropagation()">
+               <span>Unsend this message?</span>
+               <button type="button" class="btn-small" style="color:#dc2626;border-color:#dc2626;padding:1px 8px;font-size:0.64rem;" onclick="confirmPmUnsend('${esc(m.docId)}', event)">Unsend</button>
+               <button type="button" class="btn-small" style="padding:1px 8px;font-size:0.64rem;" onclick="cancelPmUnsend(event)">Cancel</button>
+             </div>
+           </div>`
+        : '';
+
+      return bubbleRow + pickerHTML + unsendConfirmHTML;
     }).join('');
     const typingHTML = isPeerTyping
       ? (pfWasmCall('typing_bar_html', peerName) || `<div class="pm-typing-indicator">@${esc(peerName)} is typing…</div>`)
@@ -8653,6 +9350,36 @@
       `;
     }
 
+    let contextStripHTML = '';
+    if (activePmEditTarget && activePmEditTarget.peerLower === peerLower) {
+      contextStripHTML = `
+        <div class="pm-context-strip">
+          <div class="pm-context-meta"><span style="font-weight:700;color:var(--accent);">✎ Editing message</span></div>
+          <button type="button" class="pm-context-close" onclick="cancelPmEdit()" aria-label="Cancel edit">✕</button>
+        </div>
+      `;
+    } else if (activePmReplyTarget) {
+      contextStripHTML = `
+        <div class="pm-context-strip">
+          <div class="pm-context-meta">
+            <span style="font-weight:700;color:var(--accent);">↩ @${esc(activePmReplyTarget.from)}</span>
+            <span class="pm-context-text">${esc(activePmReplyTarget.preview)}</span>
+          </div>
+          <button type="button" class="pm-context-close" onclick="cancelPmReply()" aria-label="Cancel reply">✕</button>
+        </div>
+      `;
+    } else if (pendingPmPhotoData) {
+      contextStripHTML = `
+        <div class="pm-context-strip">
+          <div class="pm-context-meta">
+            <img class="pm-context-thumb" src="${esc(pendingPmPhotoData)}" alt="Pending photo" />
+            <span class="pm-context-text">🔒 Encrypted photo ready to send</span>
+          </div>
+          <button type="button" class="pm-context-close" onclick="clearPendingPmPhoto()" aria-label="Remove photo">✕</button>
+        </div>
+      `;
+    }
+
     let bottomBarHTML = '';
     if (isBlocked) {
       bottomBarHTML = `
@@ -8665,18 +9392,21 @@
       `;
     } else if (unlocked) {
       bottomBarHTML = `
+        ${contextStripHTML}
         <div class="pm-compose-bar">
+          <input type="file" id="pmPhotoInput" accept="image/*" style="display:none" onchange="handlePmPhotoSelect(event)" />
+          <button type="button" class="pm-attach-btn" onclick="document.getElementById('pmPhotoInput')?.click()" title="Attach encrypted photo" aria-label="Attach encrypted photo">📎</button>
           <input
             type="text"
             class="pm-compose-input"
             id="pmMessageInput"
-            placeholder="Message @${esc(peerName)} as @${esc(currentUser.username)} (AES-256 encrypted)…"
+            placeholder="${activePmEditTarget ? 'Edit your encrypted message…' : `Message @${esc(peerName)} as @${esc(currentUser.username)} (AES-256 encrypted)…`}"
             maxlength="2000"
             value="${esc(prevMsgDraft)}"
             oninput="handlePmComposerTyping('${esc(peerLower)}', this.value)"
             onkeydown="if(event.key==='Enter'){event.preventDefault();sendEncryptedChatMessage('${esc(peerLower)}');}"
           />
-          <button type="button" class="btn-pm-send" onclick="sendEncryptedChatMessage('${esc(peerLower)}')" title="Send Encrypted Message">➤</button>
+          <button type="button" class="btn-pm-send" onclick="sendEncryptedChatMessage('${esc(peerLower)}')" title="${activePmEditTarget ? 'Save Edit' : 'Send Encrypted Message'}">${activePmEditTarget ? '✓' : '➤'}</button>
         </div>
       `;
     } else if (reqRecord && reqRecord.status === 'pending' && reqRecord.fromUser === me) {
@@ -8733,6 +9463,8 @@
           </span>
         </div>
         <div class="pm-chat-header-right">
+          <button type="button" class="btn-pm-header-icon ${isPmThreadSearchOpen ? 'active' : ''}" onclick="togglePmThreadSearch(event)" title="Search messages" aria-label="Search messages">🔍</button>
+          <button type="button" class="btn-pm-header-icon ${pmPinnedPeersSet.has(peerLower) ? 'active' : ''}" onclick="togglePinPmChat('${esc(peerLower)}', event)" title="${pmPinnedPeersSet.has(peerLower) ? 'Unpin chat' : 'Pin chat'}" aria-label="Pin chat">📌</button>
           <span class="pm-status-tag ${isBlocked ? 'blocked-tag' : (unlocked ? 'incoming-req' : 'pending')}">
             ${isBlocked ? '🚫 Blocked' : (isDev ? '⚡ Dev Direct' : (unlocked ? '✓ Connected' : '🔒 Request Gate'))}
           </span>
@@ -8742,6 +9474,10 @@
               <span>👤</span>
               <span>View @${esc(peerName)} Profile</span>
             </button>
+            <button type="button" class="pm-dropdown-item" onclick="isPmChatMenuOpen=false; togglePinPmChat('${esc(peerLower)}', event)">
+              <span>📌</span>
+              <span>${pmPinnedPeersSet.has(peerLower) ? 'Unpin Chat' : 'Pin Chat'}</span>
+            </button>
             <button type="button" class="pm-dropdown-item danger" onclick="toggleBlockPaperChat('${esc(peerLower)}')">
               <span>${isBlocked ? '🔓' : '🚫'}</span>
               <span>${isBlocked ? `Unblock @${esc(peerName)}` : `Block @${esc(peerName)}`}</span>
@@ -8750,12 +9486,20 @@
         </div>
       </div>
 
+      ${isPmThreadSearchOpen ? `
+        <div class="pm-thread-search-bar">
+          <input type="text" id="pmThreadSearchInput" value="${esc(activePmThreadSearch)}" placeholder="Search messages in this chat…" oninput="handlePmThreadSearch(this.value)" />
+          <span class="pm-thread-search-count">${visibleMessages.length}/${messages.length}</span>
+          <button type="button" class="pm-context-close" onclick="togglePmThreadSearch(event)" aria-label="Close search">✕</button>
+        </div>
+      ` : ''}
+
       <div class="pm-messages-area" id="pmMessagesScrollArea">
         <div class="pm-e2ee-banner">
-          🔒 Messages and request notes in <strong>Paper Messages</strong> are end-to-end encrypted with AES-256-GCM.<br>
+          🔒 Messages, replies, and photos in <strong>Paper Messages</strong> are end-to-end encrypted with AES-256-GCM.<br>
           Your username <strong>@${esc(currentUser.username)}</strong> is constant.
         </div>
-        ${bubblesHTML}
+        ${threadQ && visibleMessages.length === 0 ? `<div style="text-align:center;padding:1.5rem;font-family:var(--mono);font-size:0.72rem;color:var(--ink-muted);">No messages match “${esc(activePmThreadSearch)}”.</div>` : bubblesHTML}
         ${typingHTML}
         ${incomingApprovalBoxHTML}
       </div>
@@ -9964,10 +10708,19 @@
 
     try {
       const rssPromises = directRssFeeds.map(async (feed) => {
-        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`, { cache: 'no-store' });
-        if (!res.ok) return { feed, items: [] };
-        const data = await res.json();
-        return { feed, items: (data && data.status === 'ok' && Array.isArray(data.items)) ? data.items : [] };
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 5500) : null;
+        try {
+          const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}`, {
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (!res.ok) return { feed, items: [] };
+          const data = await res.json();
+          return { feed, items: (data && data.status === 'ok' && Array.isArray(data.items)) ? data.items : [] };
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
       });
 
       const [rssResults, hnRes, devAiRes] = await Promise.allSettled([
@@ -10147,8 +10900,15 @@
       let updatedTs = Date.now();
 
       try {
-        const res = await fetch(endpoint, { cache: 'no-store' });
-        if (res.ok) {
+        const serverCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const serverTimer = serverCtrl ? setTimeout(() => serverCtrl.abort(), 5500) : null;
+        let res = null;
+        try {
+          res = await fetch(endpoint, { cache: 'no-store', signal: serverCtrl ? serverCtrl.signal : undefined });
+        } finally {
+          if (serverTimer) clearTimeout(serverTimer);
+        }
+        if (res && res.ok) {
           const data = await res.json();
           if (data && Array.isArray(data.items) && data.items.length > 0) {
             fetchedItems = data.items;
@@ -10171,12 +10931,14 @@
         }
       } catch (innerNetErr) {}
 
-      // If running inside the native Android APK and server endpoint was unreachable, fall back to direct CORS AI/Tech feeds
+      // Smart client fallback when Cloud Run sleeps/fails (e.g. paperflow.hs.vc static hosting, APK, offline retry)
       if (!fetchedItems || fetchedItems.length === 0) {
         const fallbackItems = await fetchDirectPublicAiNewsFallback();
         if (fallbackItems.length > 0) {
           fetchedItems = fallbackItems;
           updatedTs = Date.now();
+        } else if (aiTechNewsItems.length > 0) {
+          aiNewsLastSyncWasFresh = false;
         }
       }
 
@@ -10535,6 +11297,10 @@
     const body = String(bodyText).toLowerCase();
     const alias = String(post.alias || '').toLowerCase();
     const uname = String(post.authorUsername || '').toLowerCase();
+    if (qLower.startsWith('#') && qLower.length > 1) {
+      const re = new RegExp(`(^|[^a-z0-9_])${qLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9_])`, 'i');
+      return re.test(title) || re.test(body);
+    }
     return (
       title.includes(qLower) ||
       body.includes(qLower) ||
@@ -13448,18 +14214,18 @@
     );
     const isWebView = window.isRunningInNativeApp() || /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || '');
 
-    // Direct URL targeting the latest v1.0.9 APK
+    // Direct URL targeting the latest v1.1.0 APK
     const directApkUrl = isInsideBundledApk
-      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`
-      : `/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`;
+      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`
+      : `/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`;
 
     if (isWebView || isInsideBundledApk) {
-      showToast('Starting Paper-Flow.apk (v1.0.9) download…');
+      showToast('Starting Paper-Flow.apk (v1.1.0) download…');
       window.location.href = directApkUrl;
       return false;
     }
 
-    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.9) ↓';
+    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.1.0) ↓';
     if (btnEl) {
       btnEl.textContent = 'Downloading APK…';
       btnEl.style.pointerEvents = 'none';
@@ -13468,12 +14234,12 @@
 
     // Try same-origin paths first (serves the freshly built APK directly), then Cloud Run & live web fallbacks
     const candidateUrls = [
-      `/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
-      `/download/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
-      `/api/download-apk?v=1.0.9&t=${Date.now()}`,
-      `/public/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
-      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`,
-      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.9&t=${Date.now()}`
+      `/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`,
+      `/download/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`,
+      `/api/download-apk?v=1.1.0&t=${Date.now()}`,
+      `/public/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`,
+      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`,
+      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.1.0&t=${Date.now()}`
     ];
 
     try {
@@ -13520,7 +14286,7 @@
         }, 60000);
 
         if (btnEl) btnEl.textContent = '✓ APK Downloaded!';
-        showToast('Updated Paper-Flow.apk (v1.0.9) downloaded! Tap the file to install.');
+        showToast('Updated Paper-Flow.apk (v1.1.0) downloaded! Tap the file to install.');
         setTimeout(() => {
           if (btnEl) btnEl.textContent = origText;
         }, 3500);
@@ -13713,7 +14479,7 @@
         if (apkSection) apkSection.style.display = 'none';
 
         try {
-          const BUNDLED_APK_VERSION_CODE = 8; // v1.0.9
+          const BUNDLED_APK_VERSION_CODE = 9; // v1.1.0
           const bridgeVersionCode = (window.PaperFlowAndroid && typeof window.PaperFlowAndroid.getAppVersionCode === 'function')
             ? window.PaperFlowAndroid.getAppVersionCode()
             : 2;

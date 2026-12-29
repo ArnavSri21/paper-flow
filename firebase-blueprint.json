@@ -34,7 +34,12 @@
         },
         "docType": {
           "type": "string",
-          "enum": ["post", "user", "like", "comment", "pin", "star", "msg_request", "paper_msg", "report"],
+          "enum": [
+            "post", "user", "like", "comment", "pin", "star", "msg_request", "paper_msg", "report",
+            "ai_news", "bm_folders", "news_prefs", "channel_def", "channel_meta", "ch_follow",
+            "user_follow", "post_vote", "poll_def", "poll_vote", "user_badge",
+            "pm_typing", "pm_receipt", "pm_reaction", "pm_pins"
+          ],
           "description": "Record discriminator inside the posts collection."
         },
         "authorUsername": {

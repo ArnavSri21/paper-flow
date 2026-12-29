@@ -189,7 +189,7 @@ fn main() {
         std::process::exit(1);
     });
     println!(
-        "Paper Flow Rust Server v1.0.9 listening on http://{}",
+        "Paper Flow Rust Server v1.1.0 listening on http://{}",
         addr
     );
 
@@ -240,18 +240,18 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
     // ── APP VERSION & APK DOWNLOADS ──────────────────────────────────────────
     if path == "/api/app-version" {
         let mut j = Json::obj();
-        j.set("latestVersionCode", Json::int(8));
-        j.set("latestVersionName", Json::str("1.0.9"));
+        j.set("latestVersionCode", Json::int(9));
+        j.set("latestVersionName", Json::str("1.1.0"));
         j.set("tag", Json::str("Updated"));
-        j.set("apkUrl", Json::str("/Paper-Flow.apk?v=1.0.9"));
+        j.set("apkUrl", Json::str("/Paper-Flow.apk?v=1.1.0"));
         j.set(
             "liveApkUrl",
-            Json::str("https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.0.9"),
+            Json::str("https://ais-pre-eotzocrlczliqnkorx2spj-296724490539.asia-east1.run.app/Paper-Flow.apk?v=1.1.0"),
         );
-        j.set("title", Json::str("Paper Flow v1.0.9 (Updated)"));
+        j.set("title", Json::str("Paper Flow v1.1.0 (Updated)"));
         j.set(
             "releaseNotes",
-            Json::str("Paper Messages live typing indicators & read receipts, Rust WASM feed sorting & skeleton loaders, inline News/Bookmarks search, trending channels & creator karma leaderboard, and env-configured VAPID Web Push."),
+            Json::str("Paper Messages emoji reactions, reply quotes, edit/unsend, encrypted photos, message search & pinned chats, fixed mobile bottom nav, saved post drafts, Rust WASM markdown & hashtag filtering, compact feed density toggle, personal backup export, and smart client news fallback."),
         );
         return Response::json_str(200, j.to_json_string());
     }
@@ -320,7 +320,7 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
         let mut j = Json::obj();
         j.set("ok", Json::Bool(true));
         j.set("engine", Json::str("rust"));
-        j.set("version", Json::str("1.0.9"));
+        j.set("version", Json::str("1.1.0"));
         j.set("ts", Json::int(now_ms()));
         return Response::json_str(200, j.to_json_string());
     }

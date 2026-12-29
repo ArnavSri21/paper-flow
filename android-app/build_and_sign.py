@@ -1488,8 +1488,19 @@ def build_apk():
     if os.path.exists(dex_file):
         patch_classes_dex(dex_file)
 
-    # Sync latest web files from root into assets/www/ (keep compact icon size for fast download)
-    for fname in ['index.html', 'manifest.json', 'sw.js', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png']:
+    # Generate offline WebView shell directly from compiled Rust binary (zero HTML source files in repo)
+    rust_bin = os.path.join(ROOT_DIR, 'bin', 'paperflow-server')
+    dst_index = os.path.join(work_dir, 'assets', 'www', 'index.html')
+    os.makedirs(os.path.dirname(dst_index), exist_ok=True)
+    if os.path.exists(rust_bin):
+        shell_bytes = subprocess.check_output([rust_bin, '--emit-shell'])
+        with open(dst_index, 'wb') as f_idx:
+            f_idx.write(shell_bytes)
+    else:
+        raise FileNotFoundError("Missing compiled Rust server binary at bin/paperflow-server")
+
+    # Sync latest static assets from root into assets/www/ (keep compact icon size for fast download)
+    for fname in ['manifest.json', 'sw.js', 'icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png']:
         src_f = os.path.join(ROOT_DIR, fname)
         if os.path.exists(src_f):
             dst_f = os.path.join(work_dir, 'assets', 'www', fname)

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "./bin/paperflow-server",
     "start": "./bin/paperflow-server",
-    "build": "test -x ./bin/paperflow-server && test -f ./wasm/paperflow_web.wasm && test -f ./public/wasm/paperflow_web.wasm && echo 'Rust server & WASM build OK'",
-    "lint": "test -x ./bin/paperflow-server && test -f ./wasm/paperflow_web.wasm && node -e \"const fs=require('fs'),html=fs.readFileSync('index.html','utf8'),m=html.match(/<script type=\\\"module\\\">([\\s\\S]*?)<\\/script>/);if(!m)process.exit(1);\""
+    "build": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && test -f ./wasm/paperflow_web.wasm && test -f ./public/wasm/paperflow_web.wasm",
+    "lint": "test -x ./bin/paperflow-server && ./bin/paperflow-server --check && ./bin/paperflow-server --emit-js > /tmp/pf_lint.mjs && node --check /tmp/pf_lint.mjs && rm -f /tmp/pf_lint.mjs"
   }
 }

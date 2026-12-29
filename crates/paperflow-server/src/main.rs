@@ -1,11 +1,13 @@
 mod http;
 mod json;
 mod news;
+mod shell;
 
 use http::{
     gzip_bytes, is_compressible_mime, mime_for_path, parse_byte_range, read_request, Request,
     Response,
 };
+use shell::{build_standalone_shell, RustShell, APP_CSS, APP_JS, MOTION_JS};
 use json::Json;
 use news::{
     default_sources_json, extract_host, extract_html_title, extract_meta_content,
@@ -51,6 +53,7 @@ struct AppState {
     file_cache: RwLock<HashMap<String, CachedFile>>,
     snapshots: RwLock<HashMap<String, (String, Vec<u8>)>>,
     board_cache: RwLock<Vec<Json>>,
+    shell: RustShell,
 }
 
 impl AppState {
@@ -83,6 +86,7 @@ impl AppState {
             file_cache: RwLock::new(HashMap::new()),
             snapshots: RwLock::new(HashMap::new()),
             board_cache: RwLock::new(Vec::new()),
+            shell: RustShell::build(),
         }
     }
 
@@ -127,6 +131,40 @@ fn default_channels_db() -> Json {
 }
 
 fn main() {
+    if let Some(arg) = env::args().nth(1) {
+        match arg.as_str() {
+            "--emit-shell" => {
+                print!("{}", build_standalone_shell());
+                return;
+            }
+            "--emit-js" => {
+                print!("{}", APP_JS);
+                return;
+            }
+            "--emit-css" => {
+                print!("{}", APP_CSS);
+                return;
+            }
+            "--emit-motion" => {
+                print!("{}", MOTION_JS);
+                return;
+            }
+            "--check" => {
+                let shell = build_standalone_shell();
+                assert!(!shell.is_empty() && !APP_CSS.is_empty() && !APP_JS.is_empty() && !MOTION_JS.is_empty());
+                println!(
+                    "OK: rust-shell={} bytes (css={}, js={}, motion={})",
+                    shell.len(),
+                    APP_CSS.len(),
+                    APP_JS.len(),
+                    MOTION_JS.len()
+                );
+                return;
+            }
+            _ => {}
+        }
+    }
+
     let port: u16 = env::var("PORT")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -773,9 +811,18 @@ fn dispatch_route(state: &Arc<AppState>, req: &Request) -> Response {
         return serve_static_file(state, req, ".well-known/security.txt", false);
     }
 
-    // ── SPA ENTRY & STATIC FILES ─────────────────────────────────────────────
+    // ── ZERO-HTML RUST SHELL & COMPILED ASSETS ───────────────────────────────
+    if path == "/app.css" {
+        return state.shell.serve_css(req);
+    }
+    if path == "/app.js" {
+        return state.shell.serve_js(req);
+    }
+    if path == "/motion.js" {
+        return state.shell.serve_motion(req);
+    }
     if path == "/" || path == "/index.html" || path.starts_with("/flow/") {
-        return serve_static_file(state, req, "index.html", true);
+        return state.shell.serve_document(req);
     }
 
     let trimmed = path.trim_start_matches('/');

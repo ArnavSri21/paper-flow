@@ -21,5 +21,6 @@ Thumbs.db
 # Build temp files
 .cache/
 .temp/
+target/
 android-app/temp/
 *.apk.idsig

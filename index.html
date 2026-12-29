@@ -7522,6 +7522,239 @@
     .pf-orbs { transform: none; }
     .card:hover::after { opacity: 0; }
   }
+
+  /* ── v1.0.8 KARMA, BADGES, MOD TOOLS, BOOKMARK FOLDERS, VIDEO & NEWS CONTROLS ── */
+  .pf-badge-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.1rem 0.44rem;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pf-badge-verified { background: rgba(14, 165, 233, 0.14); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.34); }
+  .pf-badge-mod { background: rgba(16, 185, 129, 0.14); color: #047857; border: 1px solid rgba(16, 185, 129, 0.34); }
+  .pf-badge-creator { background: rgba(245, 158, 11, 0.16); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.35); }
+  .pf-badge-top { background: rgba(200, 75, 47, 0.14); color: #c84b2f; border: 1px solid rgba(200, 75, 47, 0.32); }
+  .pf-badge-og { background: rgba(139, 92, 246, 0.14); color: #6d28d9; border: 1px solid rgba(139, 92, 246, 0.3); }
+  .pf-karma-inline {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  body.dark-mode .pf-badge-verified { color: #38bdf8; }
+  body.dark-mode .pf-badge-mod { color: #34d399; }
+  body.dark-mode .pf-badge-creator { color: #fbbf24; }
+  body.dark-mode .pf-badge-top { color: #fb7185; }
+  body.dark-mode .pf-badge-og { color: #c4b5fd; }
+
+  .news-freshness-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.56rem;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .news-freshness-pill.is-fresh { background: rgba(16, 185, 129, 0.12); color: #047857; border-color: rgba(16, 185, 129, 0.32); }
+  .news-freshness-pill.is-cached { background: rgba(245, 158, 11, 0.12); color: #b45309; border-color: rgba(245, 158, 11, 0.32); }
+  body.dark-mode .news-freshness-pill.is-fresh { color: #34d399; }
+  body.dark-mode .news-freshness-pill.is-cached { color: #fbbf24; }
+
+  .news-read-time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.08rem 0.42rem;
+    border-radius: 5px;
+    background: rgba(26, 18, 9, 0.06);
+    color: var(--ink-muted);
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    font-weight: 600;
+  }
+  body.dark-mode .news-read-time-pill { background: rgba(255, 255, 255, 0.08); }
+
+  .news-customize-panel {
+    margin-bottom: 0.85rem;
+    padding: 0.78rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card-bg, #fff);
+  }
+  .news-customize-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+    margin-top: 0.55rem;
+  }
+  .news-cat-toggle-chip {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-muted);
+    border-radius: 7px;
+    padding: 0.32rem 0.65rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .news-cat-toggle-chip.enabled {
+    background: rgba(200, 75, 47, 0.12);
+    border-color: rgba(200, 75, 47, 0.45);
+    color: var(--accent, #c84b2f);
+  }
+  body.dark-mode .news-cat-toggle-chip.enabled { color: #fb923c; border-color: rgba(251, 146, 60, 0.45); }
+
+  .bm-folders-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card-bg, #fff);
+  }
+  .bm-folder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    border-radius: 7px;
+    padding: 0.32rem 0.66rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bm-folder-chip.active {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+  .bm-folder-select {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    padding: 0.18rem 0.38rem;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card-bg, #fff);
+    color: var(--ink);
+    max-width: 130px;
+  }
+
+  .channel-mod-panel {
+    margin-top: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+  .channel-mod-input-row {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+  .channel-mod-input-row input {
+    flex: 1;
+    min-width: 160px;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font-size: 0.8rem;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  .channel-mod-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+  }
+  .channel-mod-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.24rem 0.55rem;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    font-size: 0.74rem;
+    font-weight: 600;
+  }
+  .channel-mod-pill.is-ban {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.32);
+    color: #b91c1c;
+  }
+  body.dark-mode .channel-mod-pill.is-ban { color: #fca5a5; }
+  .channel-mod-pill button {
+    border: none;
+    background: none;
+    color: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 0.1rem;
+  }
+  .channel-pin-ribbon {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.45rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 5px;
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  body.dark-mode .channel-pin-ribbon { color: #34d399; }
+
+  .card-video-wrap {
+    margin: 0.6rem 0 0.7rem;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--line);
+  }
+  .card-video-wrap video {
+    display: block;
+    width: 100%;
+    max-height: 440px;
+    background: #000;
+  }
+  .compose-video-preview {
+    width: 100%;
+    max-height: 220px;
+    border-radius: 8px;
+    background: #000;
+    display: none;
+    margin-top: 0.35rem;
+  }
+  .profile-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+    margin-top: 0.35rem;
+  }
 </style>
 </head>
 <body>
@@ -7677,7 +7910,7 @@
           <section class="paperflow-apk-section" id="paperflowApkSection" style="margin: 0;">
             <div class="paperflow-apk-header">
               <span>📱 Paper Flow Android</span>
-              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.7 · LIVE SYNC</span>
+              <span style="opacity: 0.85; font-size: 0.6rem;">v1.0.8 · LIVE SYNC</span>
             </div>
             <div class="paperflow-apk-body">
               <div class="paperflow-apk-top">
@@ -7690,7 +7923,7 @@
                   <div class="paperflow-apk-sub">Matches the website 1:1 with refined mobile UI, Activity inbox, collapsible nested threads &amp; @mentions, polls, multi-photo carousels, link previews, and trending channels.</div>
                 </div>
               </div>
-              <a href="/Paper-Flow.apk?v=1.0.7" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.7) ↓</a>
+              <a href="/Paper-Flow.apk?v=1.0.8" class="btn-paperflow-apk" id="sideApkDownloadBtn" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Download APK (v1.0.8) ↓</a>
             </div>
           </section>
 
@@ -7714,12 +7947,12 @@
     <section class="paperflow-update-section" id="paperflowUpdateSection" style="display: none;">
       <div class="paperflow-update-header">
         <span>⚡ App Update Available</span>
-        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.7</span>
+        <span class="paperflow-update-badge" id="updateVersionBadge">Updated · v1.0.8</span>
       </div>
       <div class="paperflow-update-body">
         <div class="paperflow-update-title" id="updateTitle">A new version of Paper Flow is ready!</div>
-        <div class="paperflow-update-notes" id="updateNotes">Updated with refined mobile UI &amp; navigation, login required to post/create channels, Activity inbox, collapsible nested threads &amp; @mentions, polls, carousels, link previews, and trending channels.</div>
-        <a href="/Paper-Flow.apk?v=1.0.7" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.7) ↓</a>
+        <div class="paperflow-update-notes" id="updateNotes">Updated with live Firestore social sync, creator karma &amp; verified badges, channel moderator tools (mods, pins, bans), short video uploads, bookmark folders, reliable news feeds, reading-time badges, freshness indicators, and customizable news categories.</div>
+        <a href="/Paper-Flow.apk?v=1.0.8" class="btn-paperflow-update" id="btnInstallUpdate" download="Paper-Flow.apk" onclick="return downloadPaperFlowApk(event, this)">Update Paper Flow (v1.0.8) ↓</a>
       </div>
     </section>
 
@@ -7947,6 +8180,9 @@
         <button type="button" class="btn-attach-toggle" id="toggleImgBtn" onclick="toggleAttachmentPanel('image')">
           📷 Photos (up to 4)
         </button>
+        <button type="button" class="btn-attach-toggle" id="toggleVideoBtn" onclick="toggleAttachmentPanel('video')">
+          🎬 Short Video
+        </button>
         <button type="button" class="btn-attach-toggle" id="toggleLinkBtn" onclick="toggleAttachmentPanel('link')">
           🔗 Link Preview
         </button>
@@ -7973,6 +8209,21 @@
           <button type="button" class="btn-remove-preview" onclick="clearImageAttachment()">✕</button>
         </div>
         <div class="compose-gallery-strip" id="composeGalleryStrip"></div>
+      </div>
+
+      <!-- SHORT VIDEO ATTACHMENT PANEL -->
+      <div class="attachment-panel" id="videoAttachmentPanel">
+        <div class="attachment-panel-header">
+          <span>Short Video (≤ 700 KB upload for cloud sync, or paste MP4/WebM URL)</span>
+          <button type="button" class="btn-comment-del" onclick="clearVideoAttachment()">Clear ✕</button>
+        </div>
+        <div class="image-upload-row">
+          <label class="btn-file-upload" for="postVideoFile">Upload Clip</label>
+          <input type="file" id="postVideoFile" accept="video/mp4,video/webm,video/quicktime,video/*" style="display:none" onchange="handlePostVideoFile(event)" />
+          <span style="font-family: var(--mono); font-size: 0.65rem; color: var(--ink-muted);">OR</span>
+          <input type="url" id="postVideoUrl" placeholder="Paste direct .mp4 / .webm URL…" style="flex:1; min-width:170px;" oninput="handlePostVideoUrlInput()" />
+        </div>
+        <video id="composeVideoPreview" class="compose-video-preview" controls playsinline muted></video>
       </div>
 
       <!-- LINK ATTACHMENT PANEL WITH LIVE PREVIEW -->
@@ -8284,6 +8535,69 @@
 
 <!-- Firebase SDK (modular via CDN) -->
 <script type="module">
+  // ── Rust WebAssembly Engine (paperflow_web.wasm) ────────────────────────────
+  const _pfEnc = new TextEncoder();
+  const _pfDec = new TextDecoder();
+  let _pfWasm = null;
+  window.pfWasmReady = false;
+  window.pfWasmVersion = '';
+
+  function pfWasmCall(op, arg) {
+    if (!_pfWasm) return null;
+    try {
+      const ob = _pfEnc.encode(op);
+      const ab = _pfEnc.encode(arg == null ? '' : String(arg));
+      const opPtr = _pfWasm.pf_alloc(ob.length);
+      const argPtr = _pfWasm.pf_alloc(ab.length);
+      if (ob.length) new Uint8Array(_pfWasm.memory.buffer, opPtr, ob.length).set(ob);
+      if (ab.length) new Uint8Array(_pfWasm.memory.buffer, argPtr, ab.length).set(ab);
+      const resPtr = _pfWasm.pf_exec(opPtr, ob.length, argPtr, ab.length);
+      const resLen = _pfWasm.pf_result_len();
+      const out = resLen ? _pfDec.decode(new Uint8Array(_pfWasm.memory.buffer, resPtr, resLen)) : '';
+      _pfWasm.pf_dealloc(opPtr, ob.length);
+      _pfWasm.pf_dealloc(argPtr, ab.length);
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }
+  window.pfWasmCall = pfWasmCall;
+
+  (async function loadPaperFlowRustWasm() {
+    const candidates = ['./wasm/paperflow_web.wasm', '/wasm/paperflow_web.wasm', '/public/wasm/paperflow_web.wasm'];
+    for (const url of candidates) {
+      try {
+        let inst = null;
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+          try {
+            const resp = await fetch(url);
+            if (!resp.ok) continue;
+            const res = await WebAssembly.instantiateStreaming(resp.clone(), {});
+            inst = res.instance;
+          } catch (_) {
+            const resp = await fetch(url);
+            if (!resp.ok) continue;
+            const buf = await resp.arrayBuffer();
+            const res = await WebAssembly.instantiate(buf, {});
+            inst = res.instance;
+          }
+        } else {
+          const resp = await fetch(url);
+          if (!resp.ok) continue;
+          const buf = await resp.arrayBuffer();
+          const res = await WebAssembly.instantiate(buf, {});
+          inst = res.instance;
+        }
+        if (inst && inst.exports && typeof inst.exports.pf_exec === 'function') {
+          _pfWasm = inst.exports;
+          window.pfWasmReady = true;
+          window.pfWasmVersion = pfWasmCall('version', '') || 'paperflow-web-wasm';
+          return;
+        }
+      } catch (e) {}
+    }
+  })();
+
   // Load Framer Motion lazily & non-blockingly so a missing/unreachable vendor script never prevents Firebase or the app from booting
   let fmAnimate = null;
   let fmStagger = null;
@@ -8622,6 +8936,7 @@
   let aiTechNewsItems = [];
   let firestoreAiNewsMap = {};
   let aiNewsLastUpdated = 0;
+  let aiNewsLastSyncWasFresh = false;
   let isRefreshingAiNews = false;
   let newsDateSortOrder = 'newest'; // 'newest' | 'oldest'
   let newsSortMode = (() => {
@@ -9146,6 +9461,464 @@
   var postPollsMap = {};       // postId -> normalized poll payload
   var postGalleriesMap = {};   // postId -> [imageUrl, ...]
   var postLinkPreviewsMap = {}; // postId -> { url, title, description, image, siteName, domain }
+  var channelMetaBySlug = {};   // slug -> { mods: [], banned: [], pinnedPostIds: [] }
+  var verifiedUsersMap = {};    // usernameLower -> true
+  var firestoreChannelsBySlug = {};
+  var firestoreVotesByPost = {};
+  var firestoreChFollowsBySlug = {};
+  var firestoreUserFollowsByTarget = {};
+  var firestorePollDefsByPost = {};
+  var firestorePollVotesByPost = {};
+  var activeBookmarkFolder = 'all';
+  var newsCustomizeOpen = false;
+  var draftVideoUrl = '';
+
+  const CUSTOMIZABLE_NEWS_CATEGORIES = [
+    { key: 'ai', label: 'AI & Models' },
+    { key: 'tech', label: 'Tech & Silicon' },
+    { key: 'science', label: 'Science' },
+    { key: 'games', label: 'Games' },
+    { key: 'hollywood', label: 'Hollywood' },
+    { key: 'bollywood', label: 'Bollywood' },
+    { key: 'marvel', label: 'Marvel' },
+    { key: 'facts', label: 'Facts' }
+  ];
+
+  function sanitizeFirestoreDocSegment(val, maxLen = 64) {
+    return String(val || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, maxLen) || 'anon';
+  }
+
+  async function safeFirestoreSet(docId, payload) {
+    if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    try {
+      await setDoc(doc(db, "posts", docId), { ...payload, ts: serverTimestamp() });
+      return true;
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      return false;
+    }
+  }
+
+  async function safeFirestoreDelete(docId) {
+    if (!docId || isFirestoreQuotaExhausted || getQuotaCooldownRemainingMs() > 0) return false;
+    try {
+      await deleteDoc(doc(db, "posts", docId));
+      return true;
+    } catch (e) {
+      if (isQuotaError(e)) markFirestoreQuotaExhausted();
+      return false;
+    }
+  }
+
+  function loadBookmarkFoldersState() {
+    const key = 'pf_bm_folders_v1_' + getSocialActorKeyForChannels();
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      if (parsed && Array.isArray(parsed.folders) && parsed.map && typeof parsed.map === 'object') {
+        const cleanFolders = Array.from(new Set(parsed.folders.map(f => String(f || '').trim()).filter(Boolean)));
+        if (!cleanFolders.length) cleanFolders.push('Read Later');
+        return { folders: cleanFolders, map: parsed.map, updatedAt: Number(parsed.updatedAt) || 0 };
+      }
+    } catch (e) {}
+    return { folders: ['Read Later'], map: {}, updatedAt: 0 };
+  }
+  var bookmarkFoldersState = loadBookmarkFoldersState();
+
+  function saveBookmarkFoldersState(syncRemote = true) {
+    bookmarkFoldersState.updatedAt = Date.now();
+    const key = 'pf_bm_folders_v1_' + getSocialActorKeyForChannels();
+    try { localStorage.setItem(key, JSON.stringify(bookmarkFoldersState)); } catch (e) {}
+    if (syncRemote && currentUser && currentUser.usernameLower) {
+      const u = sanitizeFirestoreDocSegment(currentUser.usernameLower, 40);
+      safeFirestoreSet(`__bmfolders__${u}`, {
+        docType: 'bm_folders',
+        usernameLower: currentUser.usernameLower,
+        foldersJson: JSON.stringify(bookmarkFoldersState.folders.slice(0, 24)),
+        mapJson: JSON.stringify(bookmarkFoldersState.map),
+        updatedAt: bookmarkFoldersState.updatedAt
+      });
+    }
+  }
+
+  window.setActiveBookmarkFolder = function (folderName) {
+    activeBookmarkFolder = folderName || 'all';
+    if (activeViewMode === 'starred') renderFeed();
+  };
+
+  window.createBookmarkFolder = function () {
+    const input = document.getElementById('newBmFolderInput');
+    let name = (input?.value || '').trim();
+    if (!name && typeof window.prompt === 'function') {
+      name = (window.prompt('New bookmark folder name:') || '').trim();
+    }
+    name = name.slice(0, 28);
+    if (!name || name.toLowerCase() === 'all') return;
+    if (!bookmarkFoldersState.folders.some(f => f.toLowerCase() === name.toLowerCase())) {
+      bookmarkFoldersState.folders.push(name);
+      saveBookmarkFoldersState(true);
+    }
+    activeBookmarkFolder = name;
+    if (input) input.value = '';
+    showToast(`Folder "${name}" ready`);
+    if (activeViewMode === 'starred') renderFeed();
+  };
+
+  window.assignStarredPostToFolder = function (postId, folderName, e) {
+    if (e) e.stopPropagation();
+    if (!postId) return;
+    if (!folderName) {
+      delete bookmarkFoldersState.map[postId];
+    } else {
+      bookmarkFoldersState.map[postId] = String(folderName).trim().slice(0, 28);
+    }
+    saveBookmarkFoldersState(true);
+    showToast(folderName ? `Saved to "${folderName}"` : 'Removed from folder');
+    if (activeViewMode === 'starred') renderFeed();
+  };
+
+  function loadHiddenNewsCategories() {
+    const key = 'pf_hidden_news_cats_v1_' + (typeof currentUser !== 'undefined' && currentUser ? currentUser.usernameLower : 'guest');
+    try {
+      const arr = JSON.parse(localStorage.getItem(key) || '[]');
+      return new Set(Array.isArray(arr) ? arr.map(x => String(x || '').toLowerCase()) : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+  var hiddenNewsCategoriesSet = loadHiddenNewsCategories();
+
+  function saveHiddenNewsCategories(syncRemote = true) {
+    const uKey = (currentUser && currentUser.usernameLower) ? currentUser.usernameLower : 'guest';
+    const arr = Array.from(hiddenNewsCategoriesSet);
+    const updatedAt = Date.now();
+    try { localStorage.setItem('pf_hidden_news_cats_v1_' + uKey, JSON.stringify(arr)); } catch (e) {}
+    if (syncRemote && currentUser && currentUser.usernameLower) {
+      safeFirestoreSet(`__newsprefs__${sanitizeFirestoreDocSegment(currentUser.usernameLower, 40)}`, {
+        docType: 'news_prefs',
+        usernameLower: currentUser.usernameLower,
+        hiddenCats: arr,
+        updatedAt
+      });
+    }
+  }
+
+  window.toggleNewsCustomizePanel = function () {
+    newsCustomizeOpen = !newsCustomizeOpen;
+    const feedEl = document.getElementById('feed');
+    if (feedEl) feedEl.dataset.feedSignature = '';
+    renderFeed();
+  };
+
+  window.toggleHiddenNewsCategory = function (catKey) {
+    const k = String(catKey || '').trim().toLowerCase();
+    if (!k) return;
+    if (hiddenNewsCategoriesSet.has(k)) {
+      hiddenNewsCategoriesSet.delete(k);
+    } else {
+      if (hiddenNewsCategoriesSet.size >= CUSTOMIZABLE_NEWS_CATEGORIES.length - 1) {
+        showToast('Keep at least one news category visible.');
+        return;
+      }
+      hiddenNewsCategoriesSet.add(k);
+    }
+    saveHiddenNewsCategories(true);
+    const feedEl = document.getElementById('feed');
+    if (feedEl) feedEl.dataset.feedSignature = '';
+    renderFeed();
+  };
+
+  function computeReadingTimeLabel(text) {
+    const w = pfWasmCall('reading_time', String(text || ''));
+    if (w) return w;
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
+    const mins = Math.max(1, Math.round(words / 210));
+    return `${mins} min read`;
+  }
+
+  function getNewsFreshnessMeta() {
+    const updatedAt = Number(aiNewsLastUpdated) || 0;
+    const w = pfWasmCall('freshness', JSON.stringify({ updatedAt, now: Date.now(), wasFresh: Boolean(aiNewsLastSyncWasFresh) }));
+    if (w) {
+      try { return JSON.parse(w); } catch (_) {}
+    }
+    if (!updatedAt) return { isFresh: false, label: 'Cached · waiting for sync' };
+    const ageMs = Math.max(0, Date.now() - updatedAt);
+    const ageMins = Math.floor(ageMs / 60000);
+    const ageText = ageMins < 1 ? 'just now' : (ageMins < 60 ? `${ageMins}m ago` : `${Math.floor(ageMins / 60)}h ago`);
+    const isFresh = Boolean(aiNewsLastSyncWasFresh || ageMs < 15 * 60 * 1000);
+    return {
+      isFresh,
+      label: isFresh ? `Fresh · ${ageText}` : `Cached · ${ageText}`
+    };
+  }
+
+  function isChannelAdmin(ch) {
+    if (!currentUser || !currentUser.usernameLower || !ch) return false;
+    const me = currentUser.usernameLower;
+    if (isDeveloperUser(me)) return true;
+    return String(ch.creatorUsername || '').toLowerCase() === me;
+  }
+
+  function isChannelMod(ch) {
+    if (!currentUser || !currentUser.usernameLower || !ch) return false;
+    if (isChannelAdmin(ch)) return true;
+    const meta = channelMetaBySlug[ch.slug];
+    return Boolean(meta && Array.isArray(meta.mods) && meta.mods.includes(currentUser.usernameLower));
+  }
+
+  function isUserBannedInChannel(ch, usernameLower) {
+    if (!ch || !usernameLower) return false;
+    const clean = String(usernameLower).trim().toLowerCase();
+    if (isDeveloperUser(clean)) return false;
+    if (String(ch.creatorUsername || '').toLowerCase() === clean) return false;
+    const meta = channelMetaBySlug[ch.slug];
+    return Boolean(meta && Array.isArray(meta.banned) && meta.banned.includes(clean));
+  }
+
+  function persistChannelMeta(slug) {
+    const cleanSlug = String(slug || '').trim().toLowerCase();
+    if (!cleanSlug) return;
+    const meta = channelMetaBySlug[cleanSlug] || { mods: [], banned: [], pinnedPostIds: [] };
+    channelMetaBySlug[cleanSlug] = meta;
+    safeFirestoreSet(`__chmeta__${sanitizeFirestoreDocSegment(cleanSlug, 48)}`, {
+      docType: 'channel_meta',
+      slug: cleanSlug,
+      mods: Array.from(new Set(meta.mods || [])).slice(0, 30),
+      banned: Array.from(new Set(meta.banned || [])).slice(0, 100),
+      pinnedPostIds: Array.from(new Set(meta.pinnedPostIds || [])).slice(0, 12),
+      updatedAt: Date.now()
+    });
+  }
+
+  window.toggleChannelPinPost = function (slug, postId, e) {
+    if (e) e.stopPropagation();
+    const ch = getChannelBySlug(slug);
+    if (!ch || !isChannelMod(ch)) {
+      showToast('Only channel moderators can pin posts.');
+      return;
+    }
+    const meta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+    const pins = Array.isArray(meta.pinnedPostIds) ? [...meta.pinnedPostIds] : [];
+    const idx = pins.indexOf(postId);
+    if (idx >= 0) {
+      pins.splice(idx, 1);
+      showToast(`Unpinned from c/${ch.slug}`);
+    } else {
+      pins.unshift(postId);
+      showToast(`Pinned in c/${ch.slug}`);
+    }
+    meta.pinnedPostIds = pins.slice(0, 10);
+    channelMetaBySlug[ch.slug] = meta;
+    persistChannelMeta(ch.slug);
+    cardDomCache.delete(postId);
+    renderFeed();
+  };
+
+  window.addChannelModFromInput = function (slug) {
+    const ch = getChannelBySlug(slug);
+    if (!ch || !isChannelAdmin(ch)) return;
+    const inp = document.getElementById(`chModInput-${ch.slug}`);
+    const target = String(inp?.value || '').trim().toLowerCase().replace(/^@/, '');
+    if (!target || target.length < 2) { showToast('Enter a valid username.'); return; }
+    const meta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+    if (!meta.mods.includes(target)) meta.mods.push(target);
+    meta.banned = (meta.banned || []).filter(u => u !== target);
+    channelMetaBySlug[ch.slug] = meta;
+    if (inp) inp.value = '';
+    persistChannelMeta(ch.slug);
+    showToast(`Added @${target} as moderator`);
+    renderFeed();
+  };
+
+  window.removeChannelMod = function (slug, usernameRaw) {
+    const ch = getChannelBySlug(slug);
+    if (!ch || !isChannelAdmin(ch)) return;
+    const target = String(usernameRaw || '').trim().toLowerCase().replace(/^@/, '');
+    const meta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+    meta.mods = (meta.mods || []).filter(u => u !== target);
+    channelMetaBySlug[ch.slug] = meta;
+    persistChannelMeta(ch.slug);
+    showToast(`Removed @${target} as moderator`);
+    renderFeed();
+  };
+
+  window.banUserFromChannelInput = function (slug) {
+    const ch = getChannelBySlug(slug);
+    if (!ch || !isChannelMod(ch)) return;
+    const inp = document.getElementById(`chBanInput-${ch.slug}`);
+    const target = String(inp?.value || '').trim().toLowerCase().replace(/^@/, '');
+    if (!target || target.length < 2) { showToast('Enter a valid username.'); return; }
+    if (isDeveloperUser(target) || target === String(ch.creatorUsername || '').toLowerCase()) {
+      showToast('Cannot ban the developer or channel creator.');
+      return;
+    }
+    const meta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+    if (!meta.banned.includes(target)) meta.banned.push(target);
+    meta.mods = (meta.mods || []).filter(u => u !== target);
+    channelMetaBySlug[ch.slug] = meta;
+    if (inp) inp.value = '';
+    persistChannelMeta(ch.slug);
+    showToast(`Banned @${target} from c/${ch.slug}`);
+    renderFeed();
+  };
+
+  window.unbanUserFromChannel = function (slug, usernameRaw) {
+    const ch = getChannelBySlug(slug);
+    if (!ch || !isChannelMod(ch)) return;
+    const target = String(usernameRaw || '').trim().toLowerCase().replace(/^@/, '');
+    const meta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+    meta.banned = (meta.banned || []).filter(u => u !== target);
+    channelMetaBySlug[ch.slug] = meta;
+    persistChannelMeta(ch.slug);
+    showToast(`Unbanned @${target} in c/${ch.slug}`);
+    renderFeed();
+  };
+
+  window.toggleVerifyUser = async function (usernameRaw, displayName) {
+    if (!currentUser || !isDeveloperUser(currentUser.usernameLower)) {
+      showToast('Only @Marvelist can verify accounts.');
+      return;
+    }
+    const target = String(usernameRaw || '').trim().toLowerCase().replace(/^@/, '');
+    if (!target) return;
+    const nextVal = !verifiedUsersMap[target];
+    verifiedUsersMap[target] = nextVal;
+    const docId = `__badge__${sanitizeFirestoreDocSegment(target, 48)}`;
+    if (nextVal) {
+      await safeFirestoreSet(docId, { docType: 'user_badge', usernameLower: target, verified: true, updatedBy: currentUser.usernameLower, updatedAt: Date.now() });
+      showToast(`Verified @${target}`);
+    } else {
+      await safeFirestoreDelete(docId);
+      showToast(`Removed verification for @${target}`);
+    }
+    cardDomCache.clear();
+    renderFeed();
+    if (typeof window.openUserProfileModal === 'function') {
+      window.openUserProfileModal(displayName || target, target, null);
+    }
+  };
+
+  function computeUserKarmaAndStats(uLowerRaw) {
+    const uLower = String(uLowerRaw || '').trim().toLowerCase().replace(/^@/, '');
+    if (!uLower) return { flows: 0, replies: 0, karma: 0, isModAnywhere: false, hasChannel: false };
+    let flows = 0;
+    let scoreSum = 0;
+    let replies = 0;
+    (allPosts || []).forEach(p => {
+      if (!p || p.isAiNews || p.docType === 'ai_news') return;
+      const author = String(p.authorUsername || p.alias || '').trim().toLowerCase();
+      if (author === uLower) {
+        flows += 1;
+        const likesLen = getPostLikesList(p).length;
+        const rawVote = Number((postVotesMap[p.id] && postVotesMap[p.id].score) || 0);
+        scoreSum += likesLen + rawVote;
+      }
+    });
+    Object.values(commentsByPost || {}).forEach(list => {
+      (list || []).forEach(c => {
+        const cAuthor = String(c.authorUsername || c.author || '').trim().toLowerCase();
+        if (cAuthor === uLower) replies += 1;
+      });
+    });
+    const isModAnywhere = Object.values(channelMetaBySlug || {}).some(m => Array.isArray(m?.mods) && m.mods.includes(uLower));
+    const hasChannel = (publicChannelsList || []).some(ch => String(ch?.creatorUsername || '').toLowerCase() === uLower);
+    const followers = Number(creatorFollowerCountsMap[uLower] || 0);
+    const wk = pfWasmCall('karma', JSON.stringify({ flows, replies, scoreSum, followers }));
+    const karma = wk !== null ? Number(wk) : Math.max(0, (flows * 5) + (replies * 2) + (scoreSum * 3) + (followers * 2));
+    return { flows, replies, karma, isModAnywhere, hasChannel };
+  }
+
+  function getUserBadges(uLowerRaw) {
+    const uLower = String(uLowerRaw || '').trim().toLowerCase().replace(/^@/, '');
+    if (!uLower) return [];
+    const stats = computeUserKarmaAndStats(uLower);
+    const w = pfWasmCall('badges', JSON.stringify({
+      isDev: isDeveloperUser(uLower),
+      isVerified: Boolean(verifiedUsersMap[uLower]),
+      isModAnywhere: stats.isModAnywhere,
+      hasChannel: stats.hasChannel,
+      flows: stats.flows,
+      karma: stats.karma
+    }));
+    if (w) {
+      try { return JSON.parse(w); } catch (_) {}
+    }
+    const badges = [];
+    if (isDeveloperUser(uLower)) badges.push({ label: 'Dev', cls: 'pf-badge-verified', icon: '⚡' });
+    if (verifiedUsersMap[uLower]) badges.push({ label: 'Verified', cls: 'pf-badge-verified', icon: '✓' });
+    if (stats.isModAnywhere) badges.push({ label: 'Mod', cls: 'pf-badge-mod', icon: '🛡' });
+    if (stats.hasChannel) badges.push({ label: 'Creator', cls: 'pf-badge-creator', icon: '✦' });
+    if (stats.karma >= 120) badges.push({ label: 'Top Voice', cls: 'pf-badge-top', icon: '▲' });
+    else if (stats.karma >= 35 || stats.flows >= 3) badges.push({ label: 'OG', cls: 'pf-badge-og', icon: '◆' });
+    return badges;
+  }
+
+  function renderUserBadgesHTML(uLowerRaw, compact = false) {
+    const uLower = String(uLowerRaw || '').trim().toLowerCase().replace(/^@/, '');
+    if (!uLower) return '';
+    if (_pfWasm) {
+      const stats = computeUserKarmaAndStats(uLower);
+      const w = pfWasmCall('badges_html', JSON.stringify({
+        isDev: isDeveloperUser(uLower),
+        isVerified: Boolean(verifiedUsersMap[uLower]),
+        isModAnywhere: stats.isModAnywhere,
+        hasChannel: stats.hasChannel,
+        flows: stats.flows,
+        karma: stats.karma,
+        compact: Boolean(compact)
+      }));
+      if (w !== null) return w;
+    }
+    const badges = getUserBadges(uLowerRaw);
+    if (!badges.length) return '';
+    const slice = compact ? badges.slice(0, 2) : badges;
+    return slice.map(b => `<span class="pf-badge-chip ${b.cls}">${b.icon} ${esc(b.label)}</span>`).join('');
+  }
+
+  function recomputeMergedPostVote(postId) {
+    const voteObj = firestoreVotesByPost[postId] || {};
+    const actorKey = getSocialActorKeyForChannels();
+    let up = 0;
+    let down = 0;
+    let userVote = 0;
+    Object.entries(voteObj).forEach(([ak, dir]) => {
+      const d = Number(dir) || 0;
+      if (d === 1) up++;
+      else if (d === -1) down++;
+      if (ak === actorKey) userVote = d;
+    });
+    postVotesMap[postId] = { score: up - down, upvotes: up, downvotes: down, userVote };
+  }
+
+  function recomputeMergedPoll(postId) {
+    const def = firestorePollDefsByPost[postId];
+    if (!def || !Array.isArray(def.options) || def.options.length < 2) return;
+    const votes = firestorePollVotesByPost[postId] || {};
+    const actorKey = getSocialActorKeyForChannels();
+    const counts = {};
+    let totalVotes = 0;
+    let userVoteOptionId = null;
+    Object.entries(votes).forEach(([ak, optId]) => {
+      counts[optId] = (counts[optId] || 0) + 1;
+      totalVotes += 1;
+      if (ak === actorKey) userVoteOptionId = optId;
+    });
+    postPollsMap[postId] = {
+      question: def.question || '',
+      expiresAt: def.expiresAt || null,
+      totalVotes,
+      userVoteOptionId,
+      options: def.options.map(o => {
+        const c = counts[o.id] || 0;
+        return {
+          id: o.id,
+          text: o.text,
+          count: c,
+          pct: totalVotes > 0 ? Math.round((c / totalVotes) * 100) : 0
+        };
+      })
+    };
+  }
   var activityItemsList = [];
   var activityUnreadCount = 0;
   var activeActivityTab = 'all'; // 'all' | 'replies' | 'mentions' | 'follows'
@@ -9242,8 +10015,14 @@
   function computeRedditHotScore(post) {
     const v = getPostVoteState(post).score;
     const commentsCount = getPostCommentsList(post).length;
-    const pubMs = getPostTimestampMs(post) || Date.now();
-    const ageHours = Math.max(0.25, (Date.now() - pubMs) / (1000 * 60 * 60));
+    const now = Date.now();
+    const pubMs = getPostTimestampMs(post) || now;
+    const w = pfWasmCall('hot_score', JSON.stringify({ score: v, comments: commentsCount, ts: pubMs, now }));
+    if (w !== null) {
+      const parsed = Number(w);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const ageHours = Math.max(0.25, (now - pubMs) / (1000 * 60 * 60));
     return ((v + 1) + commentsCount * 1.6) / Math.pow(ageHours + 2, 1.32);
   }
 
@@ -9357,6 +10136,8 @@
   }
 
   function formatRichTextWithMentions(rawText) {
+    const w = pfWasmCall('rich_text', String(rawText || ''));
+    if (w !== null) return w;
     const escaped = esc(String(rawText || ''));
     return escaped.replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_]{2,24})/g, (match, prefix, uname) => {
       const safeUser = esc(uname);
@@ -9473,26 +10254,50 @@
       return;
     }
     const actorKey = getSocialActorKeyForChannels();
+    // Optimistic local tally + Firestore cross-device sync
+    if (!firestorePollVotesByPost[postId]) firestorePollVotesByPost[postId] = {};
+    firestorePollVotesByPost[postId][actorKey] = optionId;
+    if (firestorePollDefsByPost[postId]) {
+      recomputeMergedPoll(postId);
+    } else {
+      const prevOpt = poll.userVoteOptionId || null;
+      let total = 0;
+      const nextOpts = (poll.options || []).map(o => {
+        let count = Number(o.count) || 0;
+        if (o.id === prevOpt && prevOpt !== optionId) count = Math.max(0, count - 1);
+        if (o.id === optionId && prevOpt !== optionId) count += 1;
+        total += count;
+        return { ...o, count };
+      }).map(o => ({ ...o, pct: total > 0 ? Math.round((o.count / total) * 100) : 0 }));
+      postPollsMap[postId] = { ...poll, userVoteOptionId: optionId, totalVotes: total, options: nextOpts };
+    }
+    const localPost = findPostAnywhere(postId);
+    if (localPost) updateCardInteractionsInPlace(localPost);
+    else renderFeed();
+
+    safeFirestoreSet(`__pollvote__${sanitizeFirestoreDocSegment(postId, 42)}__${sanitizeFirestoreDocSegment(actorKey, 36)}`, {
+      docType: 'poll_vote',
+      postId,
+      actorKey,
+      optionId,
+      updatedAt: Date.now()
+    });
+
     try {
       const res = await fetch(`${getApiBaseOrigin()}/api/posts/${encodeURIComponent(postId)}/poll-vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ optionId, actorKey })
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showToast(data?.error || 'Could not record vote.');
-        return;
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.ok && data.poll && !firestorePollDefsByPost[postId]) {
+          postPollsMap[postId] = data.poll;
+          const post = findPostAnywhere(postId);
+          if (post) updateCardInteractionsInPlace(post);
+        }
       }
-      if (data.poll) {
-        postPollsMap[postId] = data.poll;
-      }
-      const post = findPostAnywhere(postId);
-      if (post) updateCardInteractionsInPlace(post);
-      else renderFeed();
-    } catch (err) {
-      showToast('Network error voting on poll.');
-    }
+    } catch (err) {}
   };
 
   window.slideCardCarousel = function (postId, dir, e) {
@@ -9638,6 +10443,16 @@
       showToast(`Following c/${ch.slug}`);
     }
     saveLocalChannelsState();
+    const actorKey = getSocialActorKeyForChannels();
+    const chFollowDocId = `__chfollow__${sanitizeFirestoreDocSegment(ch.slug, 38)}__${sanitizeFirestoreDocSegment(actorKey, 36)}`;
+    if (currentlyFollowing) {
+      if (firestoreChFollowsBySlug[ch.slug]) firestoreChFollowsBySlug[ch.slug].delete(actorKey);
+      safeFirestoreDelete(chFollowDocId);
+    } else {
+      if (!firestoreChFollowsBySlug[ch.slug]) firestoreChFollowsBySlug[ch.slug] = new Set();
+      firestoreChFollowsBySlug[ch.slug].add(actorKey);
+      safeFirestoreSet(chFollowDocId, { docType: 'ch_follow', slug: ch.slug, actorKey, updatedAt: Date.now() });
+    }
     const prevFollowing = !currentlyFollowing;
     document.querySelectorAll(`[onclick*="toggleFollowChannel('${ch.slug}'"]`).forEach(btn => {
       btn.classList.toggle('following', prevFollowing);
@@ -9649,14 +10464,14 @@
       const res = await fetch(`${getApiBaseOrigin()}/api/channels/${encodeURIComponent(ch.slug)}/follow`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actorKey: getSocialActorKeyForChannels() })
+        body: JSON.stringify({ actorKey })
       });
       if (res.ok) {
         const data = await res.json();
         if (data && data.ok) {
           const changed = ch.isFollowing !== Boolean(data.isFollowing) || ch.memberCount !== Number(data.memberCount);
           ch.isFollowing = Boolean(data.isFollowing);
-          ch.memberCount = Number(data.memberCount) || ch.memberCount;
+          ch.memberCount = Math.max(Number(data.memberCount) || 0, firestoreChFollowsBySlug[ch.slug]?.size || 0);
           if (ch.isFollowing) followedChannelsSet.add(ch.slug);
           else followedChannelsSet.delete(ch.slug);
           saveLocalChannelsState();
@@ -9675,13 +10490,20 @@
     if (currentUser && currentUser.usernameLower === target) return;
 
     const currentlyFollowing = followedUsersSet.has(target);
+    const actorKey = getSocialActorKeyForChannels();
+    const uFollowDocId = `__ufollow__${sanitizeFirestoreDocSegment(target, 38)}__${sanitizeFirestoreDocSegment(actorKey, 36)}`;
     if (currentlyFollowing) {
       followedUsersSet.delete(target);
+      if (firestoreUserFollowsByTarget[target]) firestoreUserFollowsByTarget[target].delete(actorKey);
       creatorFollowerCountsMap[target] = Math.max(0, (creatorFollowerCountsMap[target] || 1) - 1);
+      safeFirestoreDelete(uFollowDocId);
       showToast(`Unfollowed @${target}`);
     } else {
       followedUsersSet.add(target);
+      if (!firestoreUserFollowsByTarget[target]) firestoreUserFollowsByTarget[target] = new Set();
+      firestoreUserFollowsByTarget[target].add(actorKey);
       creatorFollowerCountsMap[target] = (creatorFollowerCountsMap[target] || 0) + 1;
+      safeFirestoreSet(uFollowDocId, { docType: 'user_follow', targetUser: target, actorKey, updatedAt: Date.now() });
       showToast(`Following @${target}`);
     }
     saveLocalChannelsState();
@@ -9696,14 +10518,14 @@
       const res = await fetch(`${getApiBaseOrigin()}/api/users/${encodeURIComponent(target)}/follow`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actorKey: getSocialActorKeyForChannels() })
+        body: JSON.stringify({ actorKey })
       });
       if (res.ok) {
         const data = await res.json();
         if (data && data.ok) {
-          creatorFollowerCountsMap[target] = Number(data.followerCount) || 0;
+          creatorFollowerCountsMap[target] = Math.max(Number(data.followerCount) || 0, firestoreUserFollowsByTarget[target]?.size || 0);
           if (Array.isArray(data.followedUsers)) {
-            followedUsersSet = new Set(data.followedUsers);
+            data.followedUsers.forEach(u => followedUsersSet.add(u));
           }
           saveLocalChannelsState();
         }
@@ -9725,6 +10547,16 @@
       userVote: nextDir
     };
     saveLocalChannelsState();
+    const actorKey = getSocialActorKeyForChannels();
+    if (!firestoreVotesByPost[postId]) firestoreVotesByPost[postId] = {};
+    const voteDocId = `__vote__${sanitizeFirestoreDocSegment(postId, 42)}__${sanitizeFirestoreDocSegment(actorKey, 36)}`;
+    if (nextDir === 0) {
+      delete firestoreVotesByPost[postId][actorKey];
+      safeFirestoreDelete(voteDocId);
+    } else {
+      firestoreVotesByPost[postId][actorKey] = nextDir;
+      safeFirestoreSet(voteDocId, { docType: 'post_vote', postId, actorKey, direction: nextDir, updatedAt: Date.now() });
+    }
     if (nextDir === 1 && isNewsCardPost(post, postId)) {
       recordUserNewsInteraction(post, 'like');
     }
@@ -9734,11 +10566,11 @@
       const res = await fetch(`${getApiBaseOrigin()}/api/posts/${encodeURIComponent(postId)}/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actorKey: getSocialActorKeyForChannels(), direction: nextDir })
+        body: JSON.stringify({ actorKey, direction: nextDir })
       });
       if (res.ok) {
         const data = await res.json();
-        if (data && data.ok) {
+        if (data && data.ok && !Object.keys(firestoreVotesByPost[postId] || {}).length) {
           postVotesMap[postId] = {
             score: Number(data.score) || 0,
             upvotes: Number(data.upvotes) || 0,
@@ -10025,41 +10857,79 @@
 
     const btn = document.getElementById('btnSubmitNewChannel');
     if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+    const cleanSlug = (slug || name).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || ('ch-' + Date.now().toString(36));
+    const localChObj = {
+      slug: cleanSlug,
+      name: name.slice(0, 42),
+      tagline: tagline.slice(0, 110),
+      description: description.slice(0, 500),
+      icon: newChannelDraftIcon || '✦',
+      accent: newChannelDraftAccent || '#c84b2f',
+      rules: rules ? rules.split(/\n+/).map(r => r.trim()).filter(Boolean).slice(0, 8) : ['Keep conversations respectful and constructive.'],
+      creatorUsername: currentUser.usernameLower,
+      createdAt: Date.now(),
+      memberCount: 1,
+      postCount: 0,
+      isFollowing: true
+    };
     try {
-      const res = await fetch(`${getApiBaseOrigin()}/api/channels`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          slug: slug || name,
-          tagline,
-          description,
-          icon: newChannelDraftIcon,
-          accent: newChannelDraftAccent,
-          rules,
-          actorKey: getSocialActorKeyForChannels(),
-          creatorUsername: currentUser.usernameLower
-        })
+      const savedFs = await safeFirestoreSet(`__chdef__${sanitizeFirestoreDocSegment(cleanSlug, 48)}`, {
+        docType: 'channel_def',
+        ...localChObj
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showErr(data.error || 'Could not create channel.');
-        return;
+      const actorKey = getSocialActorKeyForChannels();
+      safeFirestoreSet(`__chfollow__${sanitizeFirestoreDocSegment(cleanSlug, 38)}__${sanitizeFirestoreDocSegment(actorKey, 36)}`, {
+        docType: 'ch_follow',
+        slug: cleanSlug,
+        actorKey,
+        updatedAt: Date.now()
+      });
+
+      let resolvedChannel = localChObj;
+      try {
+        const res = await fetch(`${getApiBaseOrigin()}/api/channels`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            slug: cleanSlug,
+            tagline,
+            description,
+            icon: newChannelDraftIcon,
+            accent: newChannelDraftAccent,
+            rules,
+            actorKey,
+            creatorUsername: currentUser.usernameLower
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && data.channel) {
+            resolvedChannel = data.channel;
+            if (data.state && Array.isArray(data.state.channels)) {
+              publicChannelsList = data.state.channels;
+            }
+          }
+        }
+      } catch (apiErr) {
+        if (!savedFs && getChannelBySlug(cleanSlug)) {
+          showErr('A channel with that handle already exists.');
+          return;
+        }
       }
-      if (data.state && Array.isArray(data.state.channels)) {
-        publicChannelsList = data.state.channels;
-        followedChannelsSet = new Set(data.state.channels.filter(c => c.isFollowing).map(c => c.slug));
-      } else if (data.channel) {
-        publicChannelsList.unshift(data.channel);
-        followedChannelsSet.add(data.channel.slug);
+
+      firestoreChannelsBySlug[resolvedChannel.slug] = resolvedChannel;
+      if (!getChannelBySlug(resolvedChannel.slug)) {
+        publicChannelsList.unshift(resolvedChannel);
       }
+      followedChannelsSet.add(resolvedChannel.slug);
       saveLocalChannelsState();
       renderChannelSelectOptions();
       closeCreateChannelModal();
-      showToast(`Created public channel c/${data.channel.slug}!`);
-      window.openPublicChannel(data.channel.slug, 'posts');
+      showToast(`Created public channel c/${resolvedChannel.slug}!`);
+      window.openPublicChannel(resolvedChannel.slug, 'posts');
     } catch (e) {
-      showErr('Network error while creating channel.');
+      showErr('Could not create channel right now.');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'Create Channel →'; }
     }
@@ -12376,6 +13246,16 @@
       const nextMsgRequests = {};
       const nextPaperMessages = {};
       const nextAiNews = {};
+      const nextChDefs = {};
+      const nextChMeta = {};
+      const nextChFollows = {};
+      const nextUFollows = {};
+      const nextVotes = {};
+      const nextPollDefs = {};
+      const nextPollVotes = {};
+      const nextBadges = {};
+      const nextBmFolders = {};
+      const nextNewsPrefs = {};
 
       function registerUserInDirectory(uLowerRaw, displayRaw, avatarRaw, bioRaw) {
         const uLower = String(uLowerRaw || '').trim().toLowerCase();
@@ -12600,6 +13480,116 @@
           return;
         }
 
+        // 9b. v1.0.8 Firestore-Synced Social & Moderation Records
+        if (id.startsWith('__chdef__') || data.docType === 'channel_def') {
+          const slug = String(data.slug || id.replace(/^__chdef__/, '')).trim().toLowerCase();
+          if (slug) {
+            nextChDefs[slug] = {
+              slug,
+              name: data.name || slug,
+              tagline: data.tagline || '',
+              description: data.description || '',
+              icon: data.icon || '✦',
+              accent: data.accent || '#c84b2f',
+              coverGradient: data.coverGradient || '',
+              coverImage: data.coverImage || '',
+              rules: Array.isArray(data.rules) ? data.rules : [],
+              linkedNewsSectors: Array.isArray(data.linkedNewsSectors) ? data.linkedNewsSectors : [],
+              creatorUsername: String(data.creatorUsername || 'marvelist').toLowerCase(),
+              createdAt: Number(data.createdAt) || Date.now(),
+              memberCount: Number(data.memberCount) || 1,
+              postCount: Number(data.postCount) || 0,
+              verified: Boolean(data.verified)
+            };
+          }
+          return;
+        }
+        if (id.startsWith('__chmeta__') || data.docType === 'channel_meta') {
+          const slug = String(data.slug || id.replace(/^__chmeta__/, '')).trim().toLowerCase();
+          if (slug) {
+            nextChMeta[slug] = {
+              mods: Array.isArray(data.mods) ? data.mods.map(u => String(u).toLowerCase()) : [],
+              banned: Array.isArray(data.banned) ? data.banned.map(u => String(u).toLowerCase()) : [],
+              pinnedPostIds: Array.isArray(data.pinnedPostIds) ? data.pinnedPostIds : []
+            };
+          }
+          return;
+        }
+        if (id.startsWith('__chfollow__') || data.docType === 'ch_follow') {
+          const slug = String(data.slug || '').trim().toLowerCase();
+          const ak = String(data.actorKey || '').trim();
+          if (slug && ak) {
+            if (!nextChFollows[slug]) nextChFollows[slug] = new Set();
+            nextChFollows[slug].add(ak);
+          }
+          return;
+        }
+        if (id.startsWith('__ufollow__') || data.docType === 'user_follow') {
+          const target = String(data.targetUser || '').trim().toLowerCase();
+          const ak = String(data.actorKey || '').trim();
+          if (target && ak) {
+            if (!nextUFollows[target]) nextUFollows[target] = new Set();
+            nextUFollows[target].add(ak);
+          }
+          return;
+        }
+        if (id.startsWith('__vote__') || data.docType === 'post_vote') {
+          const pId = String(data.postId || '').trim();
+          const ak = String(data.actorKey || '').trim();
+          const dir = Number(data.direction) || 0;
+          if (pId && ak && (dir === 1 || dir === -1)) {
+            if (!nextVotes[pId]) nextVotes[pId] = {};
+            nextVotes[pId][ak] = dir;
+          }
+          return;
+        }
+        if (id.startsWith('__polldef__') || data.docType === 'poll_def') {
+          const pId = String(data.postId || id.replace(/^__polldef__/, '')).trim();
+          if (pId && Array.isArray(data.options) && data.options.length >= 2) {
+            nextPollDefs[pId] = {
+              question: data.question || '',
+              expiresAt: data.expiresAt || null,
+              options: data.options
+            };
+          }
+          return;
+        }
+        if (id.startsWith('__pollvote__') || data.docType === 'poll_vote') {
+          const pId = String(data.postId || '').trim();
+          const ak = String(data.actorKey || '').trim();
+          const optId = String(data.optionId || '').trim();
+          if (pId && ak && optId) {
+            if (!nextPollVotes[pId]) nextPollVotes[pId] = {};
+            nextPollVotes[pId][ak] = optId;
+          }
+          return;
+        }
+        if (id.startsWith('__badge__') || data.docType === 'user_badge') {
+          const u = String(data.usernameLower || id.replace(/^__badge__/, '')).trim().toLowerCase();
+          if (u && data.verified) nextBadges[u] = true;
+          return;
+        }
+        if (id.startsWith('__bmfolders__') || data.docType === 'bm_folders') {
+          const u = String(data.usernameLower || id.replace(/^__bmfolders__/, '')).trim().toLowerCase();
+          if (u) {
+            try {
+              nextBmFolders[u] = {
+                folders: JSON.parse(data.foldersJson || '["Read Later"]'),
+                map: JSON.parse(data.mapJson || '{}'),
+                updatedAt: Number(data.updatedAt) || 0
+              };
+            } catch (e) {}
+          }
+          return;
+        }
+        if (id.startsWith('__newsprefs__') || data.docType === 'news_prefs') {
+          const u = String(data.usernameLower || id.replace(/^__newsprefs__/, '')).trim().toLowerCase();
+          if (u && Array.isArray(data.hiddenCats)) {
+            nextNewsPrefs[u] = { hiddenCats: data.hiddenCats, updatedAt: Number(data.updatedAt) || 0 };
+          }
+          return;
+        }
+
         // 10. Standard Flow Post
         nextPosts.push({ id, ...data });
         if (data.authorUsername) {
@@ -12777,6 +13767,71 @@
       starsByPost = nextStars;
       commentsByPost = nextComments;
       pinnedPostsMap = nextPins;
+      channelMetaBySlug = nextChMeta;
+      verifiedUsersMap = nextBadges;
+      firestoreChannelsBySlug = nextChDefs;
+      firestoreChFollowsBySlug = nextChFollows;
+      firestoreUserFollowsByTarget = nextUFollows;
+      firestoreVotesByPost = nextVotes;
+      firestorePollDefsByPost = nextPollDefs;
+      firestorePollVotesByPost = nextPollVotes;
+
+      // Merge Firestore-synced channels with existing API/local channels
+      const mergedChannelsMap = new Map();
+      (publicChannelsList || []).forEach(c => { if (c && c.slug) mergedChannelsMap.set(c.slug, c); });
+      Object.values(nextChDefs).forEach(fc => {
+        const existing = mergedChannelsMap.get(fc.slug);
+        mergedChannelsMap.set(fc.slug, existing ? { ...existing, ...fc, memberCount: Math.max(Number(existing.memberCount) || 0, Number(fc.memberCount) || 0, nextChFollows[fc.slug]?.size || 0) } : fc);
+      });
+      const socialActorKeyNow = getSocialActorKeyForChannels();
+      mergedChannelsMap.forEach((ch, slug) => {
+        const fsSet = nextChFollows[slug];
+        if (fsSet) {
+          ch.memberCount = Math.max(Number(ch.memberCount) || 0, fsSet.size);
+          if (fsSet.has(socialActorKeyNow)) followedChannelsSet.add(slug);
+          ch.isFollowing = followedChannelsSet.has(slug);
+        }
+      });
+      if (mergedChannelsMap.size > 0) {
+        publicChannelsList = Array.from(mergedChannelsMap.values());
+        renderChannelSelectOptions();
+      }
+      Object.entries(nextUFollows).forEach(([target, setObj]) => {
+        creatorFollowerCountsMap[target] = Math.max(Number(creatorFollowerCountsMap[target]) || 0, setObj.size);
+        if (setObj.has(socialActorKeyNow)) followedUsersSet.add(target);
+      });
+      Object.keys(nextVotes).forEach(pId => recomputeMergedPostVote(pId));
+      Object.keys(nextPollDefs).forEach(pId => recomputeMergedPoll(pId));
+      // Hydrate gallery & linkPreview directly from Firestore post docs when present
+      allPosts.forEach(p => {
+        if (p && p.id) {
+          if (Array.isArray(p.gallery) && p.gallery.length > 0 && !postGalleriesMap[p.id]) {
+            postGalleriesMap[p.id] = p.gallery;
+          }
+          if (p.linkPreview && p.linkPreview.url && !postLinkPreviewsMap[p.id]) {
+            postLinkPreviewsMap[p.id] = p.linkPreview;
+          }
+        }
+      });
+      // Sync bookmark folders & news category prefs for signed-in user
+      if (currentUser && currentUser.usernameLower) {
+        const uKey = currentUser.usernameLower;
+        const remoteBm = nextBmFolders[uKey];
+        if (remoteBm && (remoteBm.updatedAt || 0) > (bookmarkFoldersState.updatedAt || 0)) {
+          bookmarkFoldersState = {
+            folders: Array.isArray(remoteBm.folders) && remoteBm.folders.length ? remoteBm.folders : ['Read Later'],
+            map: remoteBm.map && typeof remoteBm.map === 'object' ? remoteBm.map : {},
+            updatedAt: remoteBm.updatedAt || 0
+          };
+          saveBookmarkFoldersState(false);
+        }
+        const remoteNp = nextNewsPrefs[uKey];
+        if (remoteNp && Array.isArray(remoteNp.hiddenCats)) {
+          hiddenNewsCategoriesSet = new Set(remoteNp.hiddenCats.map(x => String(x || '').toLowerCase()));
+          saveHiddenNewsCategories(false);
+        }
+      }
+      saveLocalChannelsState();
       reportsByPost = nextReports;
       msgRequestsByPair = nextMsgRequests;
       paperMessagesByPair = nextPaperMessages;
@@ -13243,6 +14298,10 @@
       : `<span class="verified-user-dot">USER</span>`;
 
     const followerCount = Number(creatorFollowerCountsMap[cleanLower] || 0);
+    const karmaStats = computeUserKarmaAndStats(cleanLower);
+    const userBadgesRowHTML = renderUserBadgesHTML(cleanLower, false);
+    const viewerIsDevMod = Boolean(currentUser && isDeveloperUser(currentUser.usernameLower));
+    const isVerifiedUser = Boolean(verifiedUsersMap[cleanLower]);
     const isFollowingThisUser = followedUsersSet.has(cleanLower);
     const createdChannels = (publicChannelsList || []).filter(c => String(c.creatorUsername || '').toLowerCase() === cleanLower);
     const createdChannelsHTML = createdChannels.length > 0
@@ -13267,6 +14326,7 @@
             ${badgeHTML}
           </div>
           <div class="profile-view-handle">${isDev ? 'Creator & Developer of Paper Flow' : 'Paper Flow Community Member'}</div>
+          ${userBadgesRowHTML ? `<div class="profile-badges-row">${userBadgesRowHTML}</div>` : ''}
         </div>
         ${!isOwnProfile ? `
           <button type="button" class="btn-follow-toggle ${isFollowingThisUser ? 'following' : ''}" onclick="toggleFollowUser('${esc(cleanLower)}', event); openUserProfileModal('${esc(resolvedName)}', '${esc(cleanLower)}');">
@@ -13285,6 +14345,10 @@
 
       <div class="profile-stats-strip">
         <div class="profile-stat-pill">
+          <span>Karma</span>
+          <strong style="font-variant-numeric:tabular-nums;">${karmaStats.karma}</strong>
+        </div>
+        <div class="profile-stat-pill">
           <span>Followers</span>
           <strong style="font-variant-numeric:tabular-nums;">${followerCount}</strong>
         </div>
@@ -13301,6 +14365,9 @@
       ${createdChannelsHTML}
 
       <div style="display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; margin-top: 0.2rem;">
+        ${(viewerIsDevMod && !isDev)
+          ? `<button type="button" class="btn-small" onclick="toggleVerifyUser('${esc(cleanLower)}', '${esc(resolvedName)}')">${isVerifiedUser ? '✕ Unverify User' : '✓ Verify User'}</button>`
+          : ''}
         ${isOwnProfile
           ? `<button type="button" class="btn-post" style="padding: 0.5rem 1.1rem; font-size: 0.72rem;" onclick="closeUserProfileModal(); openAuthModal('profile');">✎ Edit Profile &amp; About</button>`
           : `<button type="button" class="btn-post" style="padding: 0.5rem 1.1rem; font-size: 0.72rem;" onclick="closeUserProfileModal(); openPaperMessagesWithUser('${esc(cleanLower)}', '${esc(resolvedName)}');">🔒 Paper Message @${esc(resolvedName)}</button>`
@@ -13413,9 +14480,11 @@
   // ── COMPOSE ATTACHMENTS LOGIC (MULTI-PHOTO, LINK PREVIEW, POLLS) ────────────
   window.toggleAttachmentPanel = function (type) {
     const imgPanel = document.getElementById('imageAttachmentPanel');
+    const videoPanel = document.getElementById('videoAttachmentPanel');
     const linkPanel = document.getElementById('linkAttachmentPanel');
     const pollPanel = document.getElementById('pollAttachmentPanel');
     const imgBtn = document.getElementById('toggleImgBtn');
+    const videoBtn = document.getElementById('toggleVideoBtn');
     const linkBtn = document.getElementById('toggleLinkBtn');
     const pollBtn = document.getElementById('togglePollBtn');
 
@@ -13423,6 +14492,10 @@
       const open = !imgPanel.classList.contains('open');
       imgPanel.classList.toggle('open', open);
       imgBtn?.classList.toggle('active', open);
+    } else if (type === 'video' && videoPanel) {
+      const open = !videoPanel.classList.contains('open');
+      videoPanel.classList.toggle('open', open);
+      videoBtn?.classList.toggle('active', open);
     } else if (type === 'link' && linkPanel) {
       const open = !linkPanel.classList.contains('open');
       linkPanel.classList.toggle('open', open);
@@ -13536,6 +14609,61 @@
     renderComposeGalleryStrip();
     document.getElementById('imageAttachmentPanel')?.classList.remove('open');
     document.getElementById('toggleImgBtn')?.classList.remove('active');
+  };
+
+  function showComposeVideoPreview(src) {
+    const vid = document.getElementById('composeVideoPreview');
+    if (!vid) return;
+    if (src) {
+      vid.src = src;
+      vid.style.display = 'block';
+    } else {
+      vid.removeAttribute('src');
+      vid.style.display = 'none';
+    }
+  }
+
+  window.handlePostVideoFile = function (e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    if (!String(file.type || '').startsWith('video/')) {
+      showToast('Please select a valid video file (MP4 or WebM).');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 700 * 1024) {
+      showToast('Short video uploads must be under 700 KB (or paste a direct .mp4 URL).');
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      draftVideoUrl = String(reader.result || '');
+      const vu = document.getElementById('postVideoUrl');
+      if (vu) vu.value = '';
+      showComposeVideoPreview(draftVideoUrl);
+    };
+    reader.onerror = () => showToast('Could not read video file.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  window.handlePostVideoUrlInput = function () {
+    const raw = (document.getElementById('postVideoUrl')?.value || '').trim();
+    const url = raw ? normalizeUrl(raw) : '';
+    draftVideoUrl = url;
+    showComposeVideoPreview(url);
+  };
+
+  window.clearVideoAttachment = function () {
+    draftVideoUrl = '';
+    const vf = document.getElementById('postVideoFile');
+    const vu = document.getElementById('postVideoUrl');
+    if (vf) vf.value = '';
+    if (vu) vu.value = '';
+    showComposeVideoPreview('');
+    document.getElementById('videoAttachmentPanel')?.classList.remove('open');
+    document.getElementById('toggleVideoBtn')?.classList.remove('active');
   };
 
   function renderComposeLinkPreview(preview) {
@@ -13659,6 +14787,8 @@
 
   function normalizeUrl(raw) {
     if (!raw) return '';
+    const w = pfWasmCall('normalize_url', String(raw));
+    if (w !== null) return w;
     const trimmed = raw.trim();
     if (!trimmed) return '';
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
@@ -13687,6 +14817,16 @@
       : (draftImageData ? [draftImageData] : (pendingUrl ? [normalizeUrl(pendingUrl)] : []));
     const primaryImage = effectiveGallery[0] || '';
     const draftPoll = collectDraftPoll(title || body.slice(0, 80));
+    const pendingVideoUrl = (document.getElementById('postVideoUrl')?.value || '').trim();
+    const effectiveVideoUrl = draftVideoUrl || (pendingVideoUrl ? normalizeUrl(pendingVideoUrl) : '');
+
+    if (selectedChannel) {
+      const targetCh = getChannelBySlug(selectedChannel);
+      if (targetCh && isUserBannedInChannel(targetCh, currentUser.usernameLower)) {
+        showToast(`You are banned from posting in c/${selectedChannel}.`);
+        return;
+      }
+    }
 
     const isDev = isDeveloperUser(currentUser.usernameLower);
     if (selectedTag === 'updates' && !isDev) {
@@ -13694,8 +14834,8 @@
       return;
     }
 
-    if (!body && !primaryImage && !linkUrl && !draftPoll) {
-      showToast('Write something or attach a photo, link, or poll first!');
+    if (!body && !primaryImage && !effectiveVideoUrl && !linkUrl && !draftPoll) {
+      showToast('Write something or attach a photo, video, link, or poll first!');
       return;
     }
 
@@ -13719,13 +14859,16 @@
         hasMeta = true;
       }
       if (draftPoll) {
-        postPollsMap[postId] = {
-          question: draftPoll.question,
-          expiresAt: draftPoll.expiresAt,
-          totalVotes: 0,
-          userVoteOptionId: null,
-          options: draftPoll.options.map(o => ({ id: o.id, text: o.text, count: 0, pct: 0 }))
-        };
+        firestorePollDefsByPost[postId] = draftPoll;
+        recomputeMergedPoll(postId);
+        safeFirestoreSet(`__polldef__${sanitizeFirestoreDocSegment(postId, 48)}`, {
+          docType: 'poll_def',
+          postId,
+          question: draftPoll.question || '',
+          expiresAt: draftPoll.expiresAt || null,
+          options: draftPoll.options || [],
+          updatedAt: Date.now()
+        });
         metaPayload.poll = draftPoll;
         hasMeta = true;
       }
@@ -13736,7 +14879,7 @@
           body: JSON.stringify(metaPayload)
         }).then(r => r.ok ? r.json() : null).then(d => {
           if (d && d.ok) {
-            if (d.poll) postPollsMap[postId] = d.poll;
+            if (d.poll && !firestorePollDefsByPost[postId]) postPollsMap[postId] = d.poll;
             if (d.gallery) postGalleriesMap[postId] = d.gallery;
             if (d.linkPreview) postLinkPreviewsMap[postId] = d.linkPreview;
             const p = findPostAnywhere(postId);
@@ -13766,6 +14909,7 @@
       document.getElementById('postBody').value  = '';
       document.getElementById('postTag').value   = 'other';
       clearImageAttachment();
+      clearVideoAttachment();
       clearLinkAttachment();
       clearPollAttachment();
       closeComposeModal();
@@ -13798,8 +14942,11 @@
           authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
           ownerToken: existingPost.ownerToken || `user:${currentUser.usernameLower}`,
           imageUrl: primaryImage || null,
+          videoUrl: effectiveVideoUrl || null,
+          gallery: effectiveGallery.length > 1 ? effectiveGallery : null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
+          linkPreview: (draftLinkPreview && draftLinkPreview.url) ? draftLinkPreview : null,
           editedAt: Date.now(),
           ts: serverTimestamp()
         };
@@ -13828,8 +14975,11 @@
           authorBio: (usersDirectory[currentUser.usernameLower]?.bio ?? currentUser.bio ?? '').slice(0, 300),
           ownerToken: `user:${currentUser.usernameLower}`,
           imageUrl: primaryImage || null,
+          videoUrl: effectiveVideoUrl || null,
+          gallery: effectiveGallery.length > 1 ? effectiveGallery : null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
+          linkPreview: (draftLinkPreview && draftLinkPreview.url) ? draftLinkPreview : null,
           ts: serverTimestamp()
         };
 
@@ -13880,8 +15030,11 @@
           authorBio: (usersDirectory[currentUser?.usernameLower]?.bio ?? currentUser?.bio ?? '').slice(0, 300),
           ownerToken: currentUser ? `user:${currentUser.usernameLower}` : `guest:${localPostId}`,
           imageUrl: primaryImage || null,
+          videoUrl: effectiveVideoUrl || null,
+          gallery: effectiveGallery.length > 1 ? effectiveGallery : null,
           linkUrl: linkUrl || null,
           linkTitle: linkTitle || null,
+          linkPreview: (draftLinkPreview && draftLinkPreview.url) ? draftLinkPreview : null,
           ts: Date.now(),
           createdAt: Date.now(),
           isLocal: true
@@ -16170,6 +17323,8 @@
   };
 
   function cleanRoboticNewsBodyClient(text) {
+    const w = pfWasmCall('clean_news', String(text || ''));
+    if (w !== null) return w;
     return String(text || '')
       .replace(/📌\s*(Executive Briefing|Key Overview)\s*:\s*/gi, '')
       .replace(/🔍\s*(Technical\s*&\s*Industry\s*(Breakdown|Details))\s*:\s*/gi, '')
@@ -16192,6 +17347,7 @@
             body: cleanRoboticNewsBodyClient(it.body || '')
           }));
         aiNewsLastUpdated = parsed.updatedAt || 0;
+        aiNewsLastSyncWasFresh = false;
       }
     } catch (e) {}
   }
@@ -17414,6 +18570,7 @@
         }
 
         aiNewsLastUpdated = updatedTs;
+        aiNewsLastSyncWasFresh = true;
         try {
           localStorage.setItem(AI_NEWS_CACHE_KEY, JSON.stringify({
             updatedAt: aiNewsLastUpdated,
@@ -17710,9 +18867,21 @@
 
   function matchesSearchQuery(post, qLower) {
     if (!qLower) return true;
+    const bodyText = post.hasEmptyBody ? '' : (post.body || '');
+    if (_pfWasm) {
+      const w = pfWasmCall('search_match', JSON.stringify({
+        q: qLower,
+        title: post.title || '',
+        body: bodyText,
+        alias: post.alias || '',
+        uname: post.authorUsername || '',
+        channel: post.channelSlug || ''
+      }));
+      if (w !== null) return w === '1';
+    }
     const cleanUserQ = qLower.startsWith('@') ? qLower.slice(1) : qLower;
     const title = String(post.title || '').toLowerCase();
-    const body = String(post.hasEmptyBody ? '' : (post.body || '')).toLowerCase();
+    const body = String(bodyText).toLowerCase();
     const alias = String(post.alias || '').toLowerCase();
     const uname = String(post.authorUsername || '').toLowerCase();
     return (
@@ -17725,17 +18894,38 @@
 
   function buildAiPersonalizationBannerElement() {
     const bar = document.createElement('div');
-    bar.className = 'news-sort-options-bar';
+    const freshness = getNewsFreshnessMeta();
     const topEntities = getTopPreferredEntitiesForQuery(3);
     const prefHint = (newsSortMode === 'personalized' && topEntities.length > 0 && activeNewsSector !== 'hotties')
       ? `<span class="news-sort-options-label" style="font-size:12px; opacity:0.86;">✨ Tailored for: ${esc(topEntities.join(', '))}</span>`
       : `<span class="news-sort-options-label">📰 Sort Feed</span>`;
-    bar.innerHTML = `
-      ${prefHint}
-      <div class="news-sort-options-group" role="tablist" aria-label="News Feed Sort Options">
-        <button type="button" class="btn-ai-sort-mode ${newsSortMode === 'personalized' ? 'active' : ''}" onclick="setNewsSortMode('personalized')">✨ For You</button>
-        <button type="button" class="btn-ai-sort-mode ${newsSortMode === 'date' ? 'active' : ''}" onclick="setNewsSortMode('date')">🕒 Latest by Date</button>
+    const customizePanelHTML = newsCustomizeOpen ? `
+      <div class="news-customize-panel">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+          <strong style="font-size:0.78rem;">Visible News Categories</strong>
+          <span style="font-size:0.7rem; color:var(--ink-muted);">Applies to All News feed</span>
+        </div>
+        <div class="news-customize-chips">
+          ${CUSTOMIZABLE_NEWS_CATEGORIES.map(c => {
+            const enabled = !hiddenNewsCategoriesSet.has(c.key);
+            return `<button type="button" class="news-cat-toggle-chip ${enabled ? 'enabled' : ''}" onclick="toggleHiddenNewsCategory('${c.key}')">${enabled ? '✓ ' : '+ '}${esc(c.label)}</button>`;
+          }).join('')}
+        </div>
       </div>
+    ` : '';
+    bar.innerHTML = `
+      <div class="news-sort-options-bar">
+        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+          ${prefHint}
+          <span class="news-freshness-pill ${freshness.isFresh ? 'is-fresh' : 'is-cached'}">${esc(freshness.label)}</span>
+        </div>
+        <div class="news-sort-options-group" role="tablist" aria-label="News Feed Sort Options">
+          <button type="button" class="btn-ai-sort-mode ${newsSortMode === 'personalized' ? 'active' : ''}" onclick="setNewsSortMode('personalized')">✨ For You</button>
+          <button type="button" class="btn-ai-sort-mode ${newsSortMode === 'date' ? 'active' : ''}" onclick="setNewsSortMode('date')">🕒 Latest</button>
+          <button type="button" class="btn-ai-sort-mode ${newsCustomizeOpen ? 'active' : ''}" onclick="toggleNewsCustomizePanel()">⚙ Categories</button>
+        </div>
+      </div>
+      ${customizePanelHTML}
     `;
     return bar;
   }
@@ -18068,13 +19258,18 @@
       if (qLower) {
         channelPosts = channelPosts.filter(p => matchesSearchQuery(p, qLower));
       }
+      const chMeta = channelMetaBySlug[ch.slug] || { mods: [], banned: [], pinnedPostIds: [] };
+      const chPinsSet = new Set(Array.isArray(chMeta.pinnedPostIds) ? chMeta.pinnedPostIds : []);
       channelPosts.sort((a, b) => {
+        const ap = chPinsSet.has(a.id) ? 1 : 0;
+        const bp = chPinsSet.has(b.id) ? 1 : 0;
+        if (bp !== ap) return bp - ap;
         if (activeBoardSort === 'top') return getPostVoteState(b).score - getPostVoteState(a).score;
         if (activeBoardSort === 'hot') return computeRedditHotScore(b) - computeRedditHotScore(a);
         return getPostTimestampMs(b) - getPostTimestampMs(a);
       });
 
-      const mediaPosts = channelPosts.filter(p => Boolean(p.imageUrl || (Array.isArray(postGalleriesMap[p.id]) && postGalleriesMap[p.id].length > 0)));
+      const mediaPosts = channelPosts.filter(p => Boolean(p.imageUrl || p.videoUrl || (Array.isArray(postGalleriesMap[p.id]) && postGalleriesMap[p.id].length > 0)));
       feedCount.textContent = `${channelPosts.length} post${channelPosts.length !== 1 ? 's' : ''} · ${Number(ch.memberCount || 0).toLocaleString()} followers`;
 
       const frag = document.createDocumentFragment();
@@ -18131,11 +19326,19 @@
             const tile = document.createElement('div');
             tile.className = 'channel-media-tile';
             tile.setAttribute('data-media-id', mp.id || `media_${mIdx}`);
-            tile.onclick = () => openLightbox(mp.imageUrl);
-            tile.innerHTML = `
-              <img src="${esc(mp.imageUrl)}" alt="${esc(mp.title || 'Channel photo')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-              <div class="channel-media-caption">${esc(mp.title || (mp.body || '').slice(0, 64))}</div>
-            `;
+            if (mp.videoUrl && !mp.imageUrl) {
+              tile.onclick = () => window.openPublicChannel(ch.slug, 'posts');
+              tile.innerHTML = `
+                <video src="${esc(mp.videoUrl)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;display:block;background:#000;"></video>
+                <div class="channel-media-caption">🎬 ${esc(mp.title || (mp.body || '').slice(0, 60) || 'Short video')}</div>
+              `;
+            } else {
+              tile.onclick = () => openLightbox(mp.imageUrl);
+              tile.innerHTML = `
+                <img src="${esc(mp.imageUrl)}" alt="${esc(mp.title || 'Channel photo')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
+                <div class="channel-media-caption">${esc(mp.title || (mp.body || '').slice(0, 64))}</div>
+              `;
+            }
             grid.appendChild(tile);
           });
           frag.appendChild(grid);
@@ -18144,9 +19347,40 @@
         const creatorLower = String(ch.creatorUsername || 'marvelist').toLowerCase();
         const isFollowingCreator = followedUsersSet.has(creatorLower);
         const isOwnCreator = Boolean(currentUser && currentUser.usernameLower === creatorLower);
+        const viewerCanAdmin = isChannelAdmin(ch);
+        const viewerCanMod = isChannelMod(ch);
+        const modsList = Array.isArray(chMeta.mods) ? chMeta.mods : [];
+        const bannedList = Array.isArray(chMeta.banned) ? chMeta.banned : [];
         const rulesArr = (Array.isArray(ch.rules) && ch.rules.length > 0)
           ? ch.rules
           : ['Keep conversations respectful and constructive.', 'Stay on topic for this channel.'];
+        const modToolsHTML = viewerCanMod ? `
+          <div class="channel-mod-panel">
+            <h4 class="channel-about-section-title">🛡 Channel Moderation</h4>
+            ${viewerCanAdmin ? `
+              <div>
+                <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:0.35rem;">Moderators (can pin posts &amp; ban users)</div>
+                <div class="channel-mod-input-row">
+                  <input type="text" id="chModInput-${esc(ch.slug)}" placeholder="@username to add as mod" />
+                  <button type="button" class="btn-small" onclick="addChannelModFromInput('${esc(ch.slug)}')">+ Add Mod</button>
+                </div>
+                <div class="channel-mod-list" style="margin-top:0.45rem;">
+                  ${modsList.length ? modsList.map(m => `<span class="channel-mod-pill">🛡 @${esc(m)} <button type="button" onclick="removeChannelMod('${esc(ch.slug)}', '${esc(m)}')" aria-label="Remove mod">✕</button></span>`).join('') : `<span style="font-size:0.74rem;color:var(--ink-muted);">No extra moderators yet.</span>`}
+                </div>
+              </div>
+            ` : ''}
+            <div style="margin-top:0.35rem;">
+              <div style="font-size:0.74rem; color:var(--ink-muted); margin-bottom:0.35rem;">Banned Users (blocked from posting in c/${esc(ch.slug)})</div>
+              <div class="channel-mod-input-row">
+                <input type="text" id="chBanInput-${esc(ch.slug)}" placeholder="@username to ban" />
+                <button type="button" class="btn-small btn-delete-own" onclick="banUserFromChannelInput('${esc(ch.slug)}')">Ban User</button>
+              </div>
+              <div class="channel-mod-list" style="margin-top:0.45rem;">
+                ${bannedList.length ? bannedList.map(b => `<span class="channel-mod-pill is-ban">⊘ @${esc(b)} <button type="button" onclick="unbanUserFromChannel('${esc(ch.slug)}', '${esc(b)}')" aria-label="Unban user">✕</button></span>`).join('') : `<span style="font-size:0.74rem;color:var(--ink-muted);">No banned users.</span>`}
+              </div>
+            </div>
+          </div>
+        ` : '';
         const about = document.createElement('div');
         about.className = 'channel-about-panel';
         about.innerHTML = `
@@ -18168,7 +19402,7 @@
           <div class="channel-creator-row">
             <div style="cursor:pointer;" onclick="openUserProfileModal('${esc(creatorLower)}', '${esc(creatorLower)}', event)">
               <div style="font-size:0.74rem; color:var(--ink-muted);">Channel Creator</div>
-              <div style="font-size:0.88rem; font-weight:700; color:var(--ink);">@${esc(creatorLower)}</div>
+              <div style="font-size:0.88rem; font-weight:700; color:var(--ink);">@${esc(creatorLower)} ${renderUserBadgesHTML(creatorLower, true)}</div>
             </div>
             ${!isOwnCreator ? `
               <button type="button" class="btn-follow-toggle ${isFollowingCreator ? 'following' : ''}" onclick="toggleFollowUser('${esc(creatorLower)}', event)">
@@ -18176,6 +19410,7 @@
               </button>
             ` : ''}
           </div>
+          ${modToolsHTML}
         `;
         frag.appendChild(about);
       } else {
@@ -18271,6 +19506,9 @@
       if (activeFilter === 'news') {
         filtered = filtered.filter(p => doesPostMatchNewsSector(p, activeNewsSector));
       }
+      if (activeBookmarkFolder && activeBookmarkFolder !== 'all') {
+        filtered = filtered.filter(p => (bookmarkFoldersState.map?.[p.id] || '') === activeBookmarkFolder);
+      }
     } else if (activeFilter === 'news') {
       if (activeNewsSector === 'hotties' && !isHottiesAgeVerified()) {
         openHottiesAgeVerificationModal();
@@ -18299,6 +19537,9 @@
 
       // STRICT ISOLATION: doesPostMatchNewsSector strictly rejects Hotties items when in all_news or other categories
       filtered = filtered.filter(p => doesPostMatchNewsSector(p, activeNewsSector));
+      if (activeNewsSector === 'all_news' && hiddenNewsCategoriesSet && hiddenNewsCategoriesSet.size > 0) {
+        filtered = filtered.filter(p => !hiddenNewsCategoriesSet.has(getRigidNewsCategoryKey(p)));
+      }
     } else if (activeViewMode === 'board' && activeBoardScope === 'following') {
       // Following feed: flows from followed channels & followed creators + non-hotties news from followed topic channels
       const poolMap = new Map();
@@ -18384,8 +19625,9 @@
 
     const viewerKey = currentUser ? currentUser.usernameLower : 'guest';
     const chSig = `${activeBoardScope}|${activeBoardSort}|${publicChannelsList.length}|${followedChannelsSet.size}|${followedUsersSet.size}`;
-    const newsSig = isNewsActiveView ? `|n${aiNewsLastUpdated || 0}` : '';
-    const nextFeedSignature = `${activeViewMode}|${activeFilter}|${activeNewsSector}|${chSig}${newsSig}|${isHottiesAgeVerified() ? 'hotties18ok' : 'hotties18lock'}|${newsSortMode}|${newsDateSortOrder}|${qLower}|${viewerKey}|${pendingDeleteConfirmId || ''}|` +
+    const newsSig = isNewsActiveView ? `|n${aiNewsLastUpdated || 0}|${newsCustomizeOpen ? 1 : 0}|${Array.from(hiddenNewsCategoriesSet).sort().join(',')}` : '';
+    const bmSig = activeViewMode === 'starred' ? `|bm${activeBookmarkFolder}:${bookmarkFoldersState.folders.join(',')}` : '';
+    const nextFeedSignature = `${activeViewMode}|${activeFilter}|${activeNewsSector}|${chSig}${newsSig}${bmSig}|${isHottiesAgeVerified() ? 'hotties18ok' : 'hotties18lock'}|${newsSortMode}|${newsDateSortOrder}|${qLower}|${viewerKey}|${pendingDeleteConfirmId || ''}|` +
       filtered.map(p => `${p.id}:${p.editedAt || ''}:${isPostPinned(p.id) ? 1 : 0}:${(p.body || '').length}:${(p.title || '').length}`).join(',');
 
     // Seamless in-place update when only likes, votes, stars, comments changed
@@ -18469,6 +19711,21 @@
       fragment.appendChild(buildAiPersonalizationBannerElement());
     }
 
+    if (activeViewMode === 'starred') {
+      const bmBar = document.createElement('div');
+      bmBar.className = 'bm-folders-bar';
+      const allStarredCount = getStarredPosts().filter(p => isHottiesAgeVerified() || getRigidNewsCategoryKey(p) !== 'hotties').length;
+      bmBar.innerHTML = `
+        <button type="button" class="bm-folder-chip ${activeBookmarkFolder === 'all' ? 'active' : ''}" onclick="setActiveBookmarkFolder('all')">All Saved (${allStarredCount})</button>
+        ${(bookmarkFoldersState.folders || []).map(f => {
+          const count = Object.values(bookmarkFoldersState.map || {}).filter(v => v === f).length;
+          return `<button type="button" class="bm-folder-chip ${activeBookmarkFolder === f ? 'active' : ''}" onclick="setActiveBookmarkFolder('${esc(f)}')">📁 ${esc(f)}${count > 0 ? ` (${count})` : ''}</button>`;
+        }).join('')}
+        <button type="button" class="bm-folder-chip" onclick="createBookmarkFolder()" title="Create custom bookmark folder">+ Folder</button>
+      `;
+      fragment.appendChild(bmBar);
+    }
+
     if (filtered.length === 0) {
       const emptyEl = document.createElement('div');
       emptyEl.className = 'empty-state';
@@ -18534,6 +19791,8 @@
   }
 
   function formatHostname(url) {
+    const w = pfWasmCall('hostname', String(url || ''));
+    if (w !== null && w !== '') return w;
     try {
       return new URL(url).hostname.replace(/^www\./, '');
     } catch (e) {
@@ -18699,10 +19958,22 @@
     const totalVotes = Number(poll.totalVotes) || poll.options.reduce((a, o) => a + (Number(o.count) || 0), 0);
     const expired = Boolean(poll.expiresAt && Date.now() > Number(poll.expiresAt));
     const userVoted = poll.userVoteOptionId || null;
-    const showBars = Boolean(userVoted || expired || totalVotes > 0);
     const expiryLabel = poll.expiresAt
       ? (expired ? 'Closed' : `Ends ${formatTime(new Date(Number(poll.expiresAt)))}`)
       : 'Open poll';
+    if (_pfWasm) {
+      const w = pfWasmCall('poll_html', JSON.stringify({
+        postId: String(postId || ''),
+        question: poll.question || '',
+        totalVotes,
+        expired,
+        userVoteOptionId: userVoted,
+        expiryLabel,
+        options: poll.options.map(o => ({ id: String(o.id || ''), text: String(o.text || ''), count: Number(o.count) || 0 }))
+      }));
+      if (w !== null) return w;
+    }
+    const showBars = Boolean(userVoted || expired || totalVotes > 0);
     return `
       ${poll.question ? `<div class="pf-poll-question">📊 ${esc(poll.question)}</div>` : ''}
       ${poll.options.map(opt => {
@@ -18791,7 +20062,12 @@
     const postPreview = postLinkPreviewsMap[post.id] || null;
     const pollSig = postPoll ? `${postPoll.totalVotes || 0}:${postPoll.userVoteOptionId || ''}` : '';
 
-    const cardSig = `${post.id}|${post.editedAt || ''}|${(post.body || '').length}|${(post.title || '').length}|${(post.imageUrl || '').length}|${postGallery.length}|${postPreview ? 1 : 0}|${pollSig}|${pinned ? 1 : 0}|${viewerIsDev ? 1 : 0}|${currentUser ? currentUser.usernameLower : 'guest'}|${isLiked ? 1 : 0}:${likes.length}|${voteState.score}:${voteState.userVote}|${postChannelSlug}|${isFollowingAuthor ? 1 : 0}|${isStarred ? 1 : 0}|${comments.length}:${commentLikesCount}|${isCommentsOpen ? 1 : 0}|${isExpanded ? 1 : 0}|${isConfirmingDelete ? 1 : 0}|${reportCount}|${liveAvatar.length}|${activeViewMode === 'starred' ? 1 : 0}`;
+    const isPinnedInChannel = Boolean(postChannelObj && (channelMetaBySlug[postChannelObj.slug]?.pinnedPostIds || []).includes(post.id));
+    const canModPostChannel = Boolean(!isAiNewsCard && postChannelObj && isChannelMod(postChannelObj));
+    const assignedFolder = bookmarkFoldersState.map?.[post.id] || '';
+    const badgesSig = authorLowerKey ? `${verifiedUsersMap[authorLowerKey] ? 1 : 0}:${isChannelMod(postChannelObj) ? 1 : 0}` : '';
+
+    const cardSig = `${post.id}|${post.editedAt || ''}|${(post.body || '').length}|${(post.title || '').length}|${(post.imageUrl || '').length}|${(post.videoUrl || '').length}|${postGallery.length}|${postPreview ? 1 : 0}|${pollSig}|${pinned ? 1 : 0}|${isPinnedInChannel ? 1 : 0}|${badgesSig}|${viewerIsDev ? 1 : 0}|${currentUser ? currentUser.usernameLower : 'guest'}|${isLiked ? 1 : 0}:${likes.length}|${voteState.score}:${voteState.userVote}|${postChannelSlug}|${isFollowingAuthor ? 1 : 0}|${isStarred ? 1 : 0}|${comments.length}:${commentLikesCount}|${isCommentsOpen ? 1 : 0}|${isExpanded ? 1 : 0}|${isConfirmingDelete ? 1 : 0}|${reportCount}|${liveAvatar.length}|${activeViewMode === 'starred' ? 1 : 0}:${assignedFolder}`;
 
     const cached = cardDomCache.get(post.id);
     if (cached && cached.sig === cardSig && cached.el && (!cached.el.parentElement || cached.el.parentElement.id === 'feed')) {
@@ -18890,6 +20166,13 @@
           <img src="${safeSrc}" alt="${esc(post.title || 'Flow photo attachment')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onclick="openLightbox('${safeSrc}')" onerror="this.parentElement.style.display='none'" />
         </div>`;
     }
+    if (!isAiNewsCard && post.videoUrl) {
+      const safeVid = esc(post.videoUrl);
+      mediaHTML += `
+        <div class="card-video-wrap" id="video-${post.id}">
+          <video src="${safeVid}" controls playsinline preload="metadata"></video>
+        </div>`;
+    }
 
     let linkHTML = '';
     if (!isAiNewsCard && postPreview && postPreview.url) {
@@ -18948,8 +20231,21 @@
           : `<div class="card-body ${(isLong && !isExpanded) ? 'collapsed' : ''}" id="body-${post.id}">${formatRichTextWithMentions(displayBody)}</div>`)
       : '';
 
+    const authorBadgesInlineHTML = (!isAiNewsCard && authorLowerKey) ? renderUserBadgesHTML(authorLowerKey, true) : '';
+    const authorKarmaInlineHTML = (!isAiNewsCard && authorLowerKey) ? (() => {
+      const k = computeUserKarmaAndStats(authorLowerKey).karma;
+      return k > 0 ? `<span class="pf-karma-inline" title="Creator Karma">${k}★</span>` : '';
+    })() : '';
+    const readTimePillHTML = isAiNewsCard ? `<span class="news-read-time-pill">⏱ ${computeReadingTimeLabel(displayBody)}</span>` : '';
+    const folderSelectHTML = (activeViewMode === 'starred' && isStarred)
+      ? `<select class="bm-folder-select" onchange="assignStarredPostToFolder('${esc(post.id)}', this.value, event)" onclick="event.stopPropagation()" aria-label="Save to folder">
+           <option value="">No Folder</option>
+           ${(bookmarkFoldersState.folders || []).map(f => `<option value="${esc(f)}" ${assignedFolder === f ? 'selected' : ''}>📁 ${esc(f)}</option>`).join('')}
+         </select>`
+      : '';
+
     div.innerHTML = `
-      ${pinned ? `<div class="pinned-ribbon">📌 Pinned by Developer</div>` : ''}
+      ${pinned ? `<div class="pinned-ribbon">📌 Pinned by Developer</div>` : (isPinnedInChannel && activeViewMode === 'channel' ? `<div class="channel-pin-ribbon">📌 Pinned in c/${esc(postChannelObj.slug)}</div>` : '')}
       <div class="card-top-bar">
         <div class="card-author ${isAiNewsCard ? '' : 'clickable-profile'}" ${isAiNewsCard ? '' : `onclick="openUserProfileModal('${esc(authorName)}', '${esc(post.authorUsername || '')}', event)" title="View @${esc(authorName)} profile"`}>
           ${avatarHTML}
@@ -18962,8 +20258,11 @@
                 ? `<span class="ai-summary-badge">✨ Editorial Summary</span>`
                 : (postAuthorIsDev
                     ? `<span class="dev-badge">⚡ Developer</span>`
-                    : (post.authorUsername ? `<span class="verified-user-dot">USER</span>` : ''))}
+                    : (authorBadgesInlineHTML || (post.authorUsername ? `<span class="verified-user-dot">USER</span>` : '')))}
+              ${authorKarmaInlineHTML}
+              ${readTimePillHTML}
               ${phoneSavedBadgeHTML}
+              ${folderSelectHTML}
             </div>
             <div class="card-time">${isAiNewsCard && formattedFullDate ? `📅 ${esc(formattedFullDate)} (${esc(timeAgo)})` : `🕐 ${timeAgo}`}${post.editedAt ? ' · <em>edited</em>' : ''}${isAiNewsCard && post.sourceName ? ` · <strong>${esc(post.sourceName)}</strong>` : ''}</div>
           </div>
@@ -19033,6 +20332,7 @@
         <div class="card-actions">
           <span class="gesture-tap-hint" title="Double-tap anywhere on a card or reply to Like · Triple-tap to Reply">2×Tap ♥ · 3×Tap 💬</span>
           ${hasExpandable ? `<button class="btn-small btn-expand" id="expand-btn-${post.id}" onclick="toggleExpand('${post.id}', this)">${isExpanded ? 'View less' : 'View more'}</button>` : ''}
+          ${canModPostChannel ? `<button type="button" class="btn-small" onclick="toggleChannelPinPost('${esc(postChannelObj.slug)}', '${esc(post.id)}', event)">📌 ${isPinnedInChannel ? 'Unpin Ch.' : 'Pin in Ch.'}</button>` : ''}
           ${viewerIsDev ? `<button class="btn-small btn-pin-dev ${pinned ? 'pinned' : ''}" onclick="togglePinPost('${post.id}')">📌 ${pinned ? 'Unpin' : 'Pin'}</button>` : ''}
           ${canEdit ? `<button class="btn-small btn-edit-own" onclick="openEditFlowModal('${post.id}')">✎ Edit</button>` : ''}
           ${canDelete ? `<button type="button" class="btn-small btn-delete-own" onclick="deletePost('${esc(post.id)}')">${isConfirmingDelete ? 'Confirm Delete?' : 'Delete'}</button>` : ''}
@@ -20150,7 +21450,12 @@
   }
 
   function esc(str) {
-    return String(str || '')
+    const s = String(str || '');
+    if (_pfWasm && s.length > 0 && s.length < 4096) {
+      const w = pfWasmCall('esc', s);
+      if (w !== null) return w;
+    }
+    return s
       .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
       .replace(/"/g,'&quot;').replace(/'/g,'&#039;');
   }
@@ -20380,18 +21685,18 @@
     );
     const isWebView = window.isRunningInNativeApp() || /; wv\)|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || '');
 
-    // Direct URL targeting the latest v1.0.7 APK
+    // Direct URL targeting the latest v1.0.8 APK
     const directApkUrl = isInsideBundledApk
-      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`
-      : `/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`;
+      ? `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`
+      : `/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`;
 
     if (isWebView || isInsideBundledApk) {
-      showToast('Starting Paper-Flow.apk (v1.0.7) download…');
+      showToast('Starting Paper-Flow.apk (v1.0.8) download…');
       window.location.href = directApkUrl;
       return false;
     }
 
-    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.7) ↓';
+    const origText = btnEl ? btnEl.textContent : 'Download APK (v1.0.8) ↓';
     if (btnEl) {
       btnEl.textContent = 'Downloading APK…';
       btnEl.style.pointerEvents = 'none';
@@ -20400,12 +21705,12 @@
 
     // Try same-origin paths first (serves the freshly built APK directly), then Cloud Run & live web fallbacks
     const candidateUrls = [
-      `/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
-      `/download/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
-      `/api/download-apk?v=1.0.7&t=${Date.now()}`,
-      `/public/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
-      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`,
-      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.7&t=${Date.now()}`
+      `/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
+      `/download/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
+      `/api/download-apk?v=1.0.8&t=${Date.now()}`,
+      `/public/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
+      `${CLOUD_API_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`,
+      `${LIVE_WEB_ORIGIN}/Paper-Flow.apk?v=1.0.8&t=${Date.now()}`
     ];
 
     try {
@@ -20452,7 +21757,7 @@
         }, 60000);
 
         if (btnEl) btnEl.textContent = '✓ APK Downloaded!';
-        showToast('Updated Paper-Flow.apk (v1.0.7) downloaded! Tap the file to install.');
+        showToast('Updated Paper-Flow.apk (v1.0.8) downloaded! Tap the file to install.');
         setTimeout(() => {
           if (btnEl) btnEl.textContent = origText;
         }, 3500);
@@ -20645,7 +21950,7 @@
         if (apkSection) apkSection.style.display = 'none';
 
         try {
-          const BUNDLED_APK_VERSION_CODE = 6; // v1.0.7
+          const BUNDLED_APK_VERSION_CODE = 7; // v1.0.8
           const bridgeVersionCode = (window.PaperFlowAndroid && typeof window.PaperFlowAndroid.getAppVersionCode === 'function')
             ? window.PaperFlowAndroid.getAppVersionCode()
             : 2;

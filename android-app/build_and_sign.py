@@ -1482,7 +1482,7 @@ def build_apk():
 
     manifest_file = os.path.join(work_dir, 'AndroidManifest.xml')
     if os.path.exists(manifest_file):
-        patch_binary_manifest(manifest_file, version_code=6, version_name='1.0.7')
+        patch_binary_manifest(manifest_file, version_code=7, version_name='1.0.8')
 
     dex_file = os.path.join(work_dir, 'classes.dex')
     if os.path.exists(dex_file):
@@ -1503,6 +1503,11 @@ def build_apk():
         dst_fm = os.path.join(work_dir, 'assets', 'www', 'vendor', 'framer-motion.js')
         os.makedirs(os.path.dirname(dst_fm), exist_ok=True)
         shutil.copyfile(vendor_fm, dst_fm)
+    rust_wasm = os.path.join(ROOT_DIR, 'wasm', 'paperflow_web.wasm')
+    if os.path.exists(rust_wasm):
+        dst_wasm = os.path.join(work_dir, 'assets', 'www', 'wasm', 'paperflow_web.wasm')
+        os.makedirs(os.path.dirname(dst_wasm), exist_ok=True)
+        shutil.copyfile(rust_wasm, dst_wasm)
     compact_icon = os.path.join(ROOT_DIR, 'pwa-192x192.png')
     if os.path.exists(compact_icon):
         for icon_target in ['pwa-512x512.png', 'pwa-maskable-512x512.png']:

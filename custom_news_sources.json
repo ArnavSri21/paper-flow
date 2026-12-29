@@ -1,8 +1,8 @@
 [
   {
     "id": "src_1794388277705_bx47l",
-    "name": "ScreenRant Marvel & Superhero",
-    "url": "https://screenrant.com/feed/tag/marvel/",
+    "name": "Marvel Studios & Superhero Wire",
+    "url": "https://news.google.com/rss/search?q=(Avengers+OR+Marvel+Studios+OR+Spider-Man+OR+MCU)+when:7d&hl=en-US&gl=US&ceid=US:en",
     "categoryKey": "marvel",
     "defaultTopic": "Marvel & MCU",
     "addedBy": "marvelist",

@@ -1,0 +1,11 @@
+[package]
+name = "paperflow-web"
+version = "1.0.8"
+edition = "2021"
+description = "Paper Flow WebAssembly frontend compute & rendering engine in pure Rust"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]

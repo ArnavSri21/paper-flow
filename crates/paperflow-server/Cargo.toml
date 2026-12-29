@@ -1,0 +1,11 @@
+[package]
+name = "paperflow-server"
+version = "1.0.8"
+edition = "2021"
+description = "Paper Flow high-performance zero-dependency Rust HTTP/API/RSS server"
+
+[[bin]]
+name = "paperflow-server"
+path = "src/main.rs"
+
+[dependencies]
